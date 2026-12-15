@@ -16,6 +16,9 @@ router.get('/stats', (req, res) => {
   const byStatus = Object.fromEntries(
     db.prepare('SELECT status, COUNT(*) AS c FROM tasks GROUP BY status').all().map((r) => [r.status, r.c])
   );
+  const byPriority = Object.fromEntries(
+    db.prepare('SELECT priority, COUNT(*) AS c FROM tasks GROUP BY priority').all().map((r) => [r.priority, r.c])
+  );
   res.json({
     totals: {
       users: count('SELECT COUNT(*) AS c FROM users'),
@@ -26,6 +29,7 @@ router.get('/stats', (req, res) => {
       comments: count('SELECT COUNT(*) AS c FROM comments'),
     },
     tasksByStatus: { todo: 0, inprogress: 0, review: 0, done: 0, ...byStatus },
+    tasksByPriority: { low: 0, medium: 0, high: 0, ...byPriority },
     recentUsers: db.prepare('SELECT id, name, email, role, is_active, created_at FROM users ORDER BY id DESC LIMIT 5').all(),
     recentProjects: db
       .prepare('SELECT p.id, p.name, p.created_at, u.name AS owner_name FROM projects p JOIN users u ON u.id = p.owner_id ORDER BY p.id DESC LIMIT 5')
@@ -53,19 +57,19 @@ router.get('/users', (req, res) => {
 router.patch('/users/:id', (req, res) => {
   const id = paramId(req.params.id, 'User');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  if (!user) throw new ApiError(404, 'User paoa jay nai');
+  if (!user) throw new ApiError(404, 'User not found');
   const b = req.body || {};
   const name = textField(b.name, 'Name', { max: 80 });
-  if (name === '') throw new ApiError(400, 'Name khali hote pare na');
+  if (name === '') throw new ApiError(400, 'Name cannot be empty');
   let role = user.role;
   let active = user.is_active;
   if (b.role !== undefined) {
-    if (!ROLES.includes(b.role)) throw new ApiError(400, 'Role valid noy');
+    if (!ROLES.includes(b.role)) throw new ApiError(400, 'Invalid role');
     role = b.role;
   }
   if (b.is_active !== undefined) active = b.is_active ? 1 : 0;
   if (id === req.user.id && (role !== user.role || active !== user.is_active))
-    throw new ApiError(400, 'Nijer role ba status bodlano jabe na');
+    throw new ApiError(400, 'You cannot change your own role or active status');
   db.prepare('UPDATE users SET name = ?, role = ?, is_active = ? WHERE id = ?').run(name || user.name, role, active, id);
   if (!active) rt.disconnectUser(id);
   const updated = db.prepare('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?').get(id);
@@ -75,17 +79,16 @@ router.patch('/users/:id', (req, res) => {
 router.post('/users/:id/reset-password', (req, res) => {
   const id = paramId(req.params.id, 'User');
   const pw = (req.body || {}).new_password;
-  if (!isStr(pw) || pw.length < 6 || pw.length > 100) throw new ApiError(400, 'Password 6 theke 100 character hote hobe');
+  if (!isStr(pw) || pw.length < 6 || pw.length > 100) throw new ApiError(400, 'Password must be between 6 and 100 characters');
   const r = db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(pw, 10), id);
-  if (!r.changes) throw new ApiError(404, 'User paoa jay nai');
+  if (!r.changes) throw new ApiError(404, 'User not found');
   res.json({ ok: true });
 });
 
 router.delete('/users/:id', (req, res) => {
   const id = paramId(req.params.id, 'User');
-  if (id === req.user.id) throw new ApiError(400, 'Nijeke delete kora jabe na');
-  if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) throw new ApiError(404, 'User paoa jay nai');
-  // user er nijer project (ar tar task/comment) o delete hoye jay - tai age member der janiye dei
+  if (id === req.user.id) throw new ApiError(400, 'You cannot delete your own account');
+  if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) throw new ApiError(404, 'User not found');
   const owned = db.prepare('SELECT id, name FROM projects WHERE owner_id = ?').all(id);
   const toNotify = owned.map((p) => ({ p, members: memberIds(p.id).filter((m) => m !== id) }));
   db.prepare('DELETE FROM users WHERE id = ?').run(id);
@@ -93,7 +96,7 @@ router.delete('/users/:id', (req, res) => {
   toNotify.forEach(({ p, members }) => {
     rt.emitProject(p.id, 'project:deleted', { projectId: p.id }, req.user.id);
     rt.closeProjectRoom(p.id);
-    members.forEach((m) => rt.notify(m, `Project "${p.name}" delete kora hoyeche`));
+    members.forEach((m) => rt.notify(m, `Project "${p.name}" was deleted`));
   });
   res.json({ ok: true });
 });
@@ -119,7 +122,7 @@ router.get('/projects', (req, res) => {
 router.get('/projects/:id', (req, res) => {
   const pid = paramId(req.params.id, 'Project');
   const project = db.prepare('SELECT p.*, u.name AS owner_name FROM projects p JOIN users u ON u.id = p.owner_id WHERE p.id = ?').get(pid);
-  if (!project) throw new ApiError(404, 'Project paoa jay nai');
+  if (!project) throw new ApiError(404, 'Project not found');
   const members = db
     .prepare('SELECT u.id, u.name, u.email, pm.role FROM project_members pm JOIN users u ON u.id = pm.user_id WHERE pm.project_id = ? ORDER BY u.name')
     .all(pid);
@@ -136,12 +139,12 @@ router.get('/projects/:id', (req, res) => {
 router.delete('/projects/:id', (req, res) => {
   const pid = paramId(req.params.id, 'Project');
   const p = db.prepare('SELECT name FROM projects WHERE id = ?').get(pid);
-  if (!p) throw new ApiError(404, 'Project paoa jay nai');
+  if (!p) throw new ApiError(404, 'Project not found');
   const members = memberIds(pid);
   db.prepare('DELETE FROM projects WHERE id = ?').run(pid);
   rt.emitProject(pid, 'project:deleted', { projectId: pid }, req.user.id);
   rt.closeProjectRoom(pid);
-  members.forEach((m) => rt.notify(m, `Admin project "${p.name}" delete koreche`));
+  members.forEach((m) => rt.notify(m, `Administrator deleted project "${p.name}"`));
   res.json({ ok: true });
 });
 

@@ -7,34 +7,51 @@ class ApiError extends Error {
 
 const isStr = (v) => typeof v === 'string';
 const isDate = (v) => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v));
+const isHexColor = (v) => isStr(v) && /^#[0-9a-fA-F]{6}$/.test(v.trim());
 
-// positive integer id (route param / body value) ba null
 const toId = (v) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-// route param theke id nao, valid na hole 404
 const paramId = (v, what = 'Item') => {
   const id = toId(v);
-  if (!id) throw new ApiError(404, `${what} paoa jay nai`);
+  if (!id) throw new ApiError(404, `${what} not found`);
   return id;
 };
 
-// optional text field validate kore: undefined => undefined, string => trimmed, onno kichu => 400
 function textField(value, label, { max, required = false } = {}) {
   if (value === undefined || value === null) {
-    if (required) throw new ApiError(400, `${label} dorkar`);
+    if (required) throw new ApiError(400, `${label} is required`);
     return value === null ? '' : undefined;
   }
-  if (!isStr(value)) throw new ApiError(400, `${label} text hote hobe`);
+  if (!isStr(value)) throw new ApiError(400, `${label} must be a string`);
   const v = value.trim();
-  if (required && !v) throw new ApiError(400, `${label} dorkar`);
-  if (max && v.length > max) throw new ApiError(400, `${label} maximum ${max} character hote pare`);
+  if (required && !v) throw new ApiError(400, `${label} is required`);
+  if (max && v.length > max) throw new ApiError(400, `${label} cannot exceed ${max} characters`);
   return v;
 }
 
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+function normalizeTags(raw) {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return '';
+  const list = Array.isArray(raw) ? raw : isStr(raw) ? raw.split(',') : null;
+  if (!list) throw new ApiError(400, 'Tags must be a comma-separated string or array');
+  const cleaned = [...new Set(
+    list
+      .map((t) => String(t || '').trim().replace(/^#/, '').slice(0, 24))
+      .filter(Boolean)
+  )].slice(0, 8);
+  return cleaned.join(',');
+}
+
+const publicUser = (u) => ({
+  id: u.id,
+  name: u.name,
+  email: u.email,
+  role: u.role,
+  created_at: u.created_at,
+});
 
 const pageParams = (q, defLimit = 20) => {
   const limit = Math.min(100, Math.max(1, parseInt(q.limit, 10) || defLimit));
@@ -44,4 +61,16 @@ const pageParams = (q, defLimit = 20) => {
 
 const likeTerm = (q) => `%${String(q || '').trim().replace(/[%_\\]/g, (c) => '\\' + c)}%`;
 
-module.exports = { ApiError, isStr, isDate, toId, paramId, textField, publicUser, pageParams, likeTerm };
+module.exports = {
+  ApiError,
+  isStr,
+  isDate,
+  isHexColor,
+  toId,
+  paramId,
+  textField,
+  normalizeTags,
+  publicUser,
+  pageParams,
+  likeTerm,
+};

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   description TEXT DEFAULT '',
+  color TEXT NOT NULL DEFAULT '#6366f1',
   owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -33,6 +34,7 @@ CREATE TABLE IF NOT EXISTS project_members (
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role TEXT NOT NULL DEFAULT 'member',
+  joined_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (project_id, user_id)
 );
 
@@ -44,8 +46,19 @@ CREATE TABLE IF NOT EXISTS tasks (
   status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','inprogress','review','done')),
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high')),
   due_date TEXT,
+  tags TEXT DEFAULT '',
   assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS subtasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  is_done INTEGER NOT NULL DEFAULT 0,
   position INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -67,22 +80,39 @@ CREATE TABLE IF NOT EXISTS notifications (
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
-// Purono (v1) database thakle notun column gulo jog kore dei
-const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-if (!userCols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
-if (!userCols.includes('is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+// Schema migrations for existing v1/v2 databases
+const addColIfMissing = (table, col, def) => {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+};
+
+addColIfMissing('users', 'role', "TEXT NOT NULL DEFAULT 'user'");
+addColIfMissing('users', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+addColIfMissing('projects', 'color', "TEXT NOT NULL DEFAULT '#6366f1'");
+addColIfMissing('tasks', 'tags', "TEXT DEFAULT ''");
+addColIfMissing('tasks', 'updated_at', "TEXT NOT NULL DEFAULT (datetime('now'))");
 
 db.exec(`
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id);
+CREATE INDEX IF NOT EXISTS idx_subtasks_task ON subtasks(task_id);
 CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(task_id);
 CREATE INDEX IF NOT EXISTS idx_members_user ON project_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, is_read);
+CREATE INDEX IF NOT EXISTS idx_activity_project ON activity_logs(project_id, id DESC);
 `);
 
-// Default admin account (jodi ekhono kono admin na thake)
+// Seed default admin account if none exists
 const hasAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get();
 if (!hasAdmin) {
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(config.ADMIN_EMAIL);
@@ -94,7 +124,7 @@ if (!hasAdmin) {
       bcrypt.hashSync(config.ADMIN_PASSWORD, 10)
     );
     if (!config.isTest) {
-      console.log(`Default admin toiri hoyeche: ${config.ADMIN_EMAIL} / ${config.ADMIN_PASSWORD}  (login kore password bodlao)`);
+      console.log(`Default admin created: ${config.ADMIN_EMAIL} / ${config.ADMIN_PASSWORD} (please change password after login)`);
     }
   }
 }

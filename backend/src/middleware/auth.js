@@ -5,30 +5,29 @@ const { ApiError } = require('../utils');
 
 const signToken = (user) => jwt.sign({ id: user.id }, config.JWT_SECRET, { expiresIn: config.JWT_EXPIRES });
 
-// Token verify kore DB theke user load kore (suspend/delete hole sathe sathe access bondho)
 function userFromToken(token) {
   let payload;
   try {
     payload = jwt.verify(token, config.JWT_SECRET);
   } catch (e) {
-    throw new ApiError(401, 'Token invalid ba expired');
+    throw new ApiError(401, 'Invalid or expired session token');
   }
-  const user = db.prepare('SELECT id, name, email, role, is_active FROM users WHERE id = ?').get(payload.id);
-  if (!user) throw new ApiError(401, 'User paoa jay nai');
-  if (!user.is_active) throw new ApiError(401, 'Ei account suspend kora hoyeche');
+  const user = db.prepare('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?').get(payload.id);
+  if (!user) throw new ApiError(401, 'User account not found');
+  if (!user.is_active) throw new ApiError(401, 'Your account has been suspended');
   return user;
 }
 
 function auth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) throw new ApiError(401, 'Login korte hobe');
+  if (!token) throw new ApiError(401, 'Authentication required');
   req.user = userFromToken(token);
   next();
 }
 
 function adminOnly(req, res, next) {
-  if (!req.user || req.user.role !== 'admin') throw new ApiError(403, 'Shudhu admin ei kaj korte pare');
+  if (!req.user || req.user.role !== 'admin') throw new ApiError(403, 'Administrator privileges required');
   next();
 }
 

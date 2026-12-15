@@ -1,5 +1,4 @@
-// End-to-end test: npm test
-const fs = require('fs');
+// End-to-end test suite: npm test
 const os = require('os');
 const path = require('path');
 process.env.DB_FILE = path.join(os.tmpdir(), `pm-test-${Date.now()}.sqlite`);
@@ -40,9 +39,12 @@ server.listen(0, async () => {
     r = await call('/projects');
     assert.strictEqual(r.status, 401); ok('unauthenticated blocked');
 
-    // project
-    r = await call('/projects', 'POST', { name: 'Website Redesign', description: 'Q1' }, alice.token);
-    assert.strictEqual(r.status, 201); const pid = r.data.project.id; ok('create project');
+    // project with color
+    r = await call('/projects', 'POST', { name: 'Website Redesign', description: 'Q1', color: '#0ea5e9' }, alice.token);
+    assert.strictEqual(r.status, 201);
+    assert.strictEqual(r.data.project.color, '#0ea5e9');
+    const pid = r.data.project.id; ok('create project with theme color');
+
     r = await call(`/projects/${pid}`, 'GET', null, bob.token);
     assert.strictEqual(r.status, 403); ok('non-member blocked');
     r = await call(`/projects/${pid}/members`, 'POST', { email: 'bob@test.com' }, alice.token);
@@ -50,23 +52,55 @@ server.listen(0, async () => {
     r = await call('/notifications', 'GET', null, bob.token);
     assert.strictEqual(r.data.unread, 1); ok('bob got add-to-project notification');
 
-    // sockets
+    // sockets + presence
     const bobSock = ioc(base, { auth: { token: bob.token } });
     await new Promise((res) => bobSock.on('connect', res));
-    await new Promise((res) => bobSock.emit('project:join', pid, res));
     const events = [];
-    ['task:created', 'task:updated', 'comment:created', 'notification', 'task:deleted'].forEach((e) =>
+    ['task:created', 'task:updated', 'comment:created', 'notification', 'task:deleted', 'presence:update'].forEach((e) =>
       bobSock.on(e, (p) => events.push({ e, p })));
+    await new Promise((res) => bobSock.emit('project:join', pid, res));
+    await wait(50);
+    assert(events.some((x) => x.e === 'presence:update' && x.p.onlineUserIds.includes(bob.user.id)), 'presence update emitted');
+    ok('realtime presence update received');
 
-    // tasks
-    r = await call(`/projects/${pid}/tasks`, 'POST', { title: 'Design homepage', assignee_id: bob.user.id, priority: 'high' }, alice.token);
-    assert.strictEqual(r.status, 201); const tid = r.data.task.id; ok('create task + assign');
+    // tasks + tags + subtasks
+    r = await call(`/projects/${pid}/tasks`, 'POST', {
+      title: 'Design homepage',
+      assignee_id: bob.user.id,
+      priority: 'high',
+      tags: 'ui, design, ui'
+    }, alice.token);
+    assert.strictEqual(r.status, 201);
+    assert.strictEqual(r.data.task.tags, 'ui,design');
+    const tid = r.data.task.id; ok('create task with deduplicated tags + assign');
     await wait(150);
     assert(events.some((x) => x.e === 'task:created'), 'bob should receive task:created'); ok('realtime task:created received');
     assert(events.some((x) => x.e === 'notification'), 'bob should receive notification'); ok('realtime assign notification received');
 
+    // subtasks / checklist
+    r = await call(`/tasks/${tid}/subtasks`, 'POST', { title: 'Wireframe header' }, bob.token);
+    assert.strictEqual(r.status, 201);
+    const sub1 = r.data.subtask.id;
+    assert.strictEqual(r.data.task.subtask_total, 1);
+    assert.strictEqual(r.data.task.subtask_done, 0); ok('add subtask');
+
+    r = await call(`/tasks/${tid}/subtasks/${sub1}`, 'PATCH', { is_done: true }, bob.token);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.subtask.is_done, 1);
+    assert.strictEqual(r.data.task.subtask_done, 1); ok('toggle subtask complete');
+
+    r = await call(`/tasks/${tid}`, 'GET', null, alice.token);
+    assert.strictEqual(r.data.subtasks.length, 1); ok('fetch task returns subtasks');
+
+    r = await call(`/tasks/${tid}/subtasks/${sub1}`, 'DELETE', null, alice.token);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.task.subtask_total, 0); ok('delete subtask');
+
+    // move task & activity log
     r = await call(`/tasks/${tid}`, 'PUT', { status: 'inprogress' }, bob.token);
     assert.strictEqual(r.data.task.status, 'inprogress'); ok('move task');
+    r = await call(`/projects/${pid}`, 'GET', null, alice.token);
+    assert(r.data.activity.length >= 3); ok('project activity log recorded');
     r = await call('/notifications', 'GET', null, alice.token);
     assert(r.data.notifications.some((n) => /In Progress/.test(n.message))); ok('creator notified on move');
 
@@ -91,11 +125,11 @@ server.listen(0, async () => {
     r = await call(`/tasks/${t2}`, 'DELETE', null, bob.token);
     assert.strictEqual(r.status, 200); ok('delete task');
 
-    // input validation (used to crash with HTTP 500)
+    // input validation
     r = await call('/auth/register', 'POST', { name: '   ', email: 'ws@test.com', password: 'secret1' });
     assert.strictEqual(r.status, 400); ok('blank name rejected');
     r = await call('/auth/register', 'POST', { name: 'N', email: 'n@test.com', password: 1234567 });
-    assert.strictEqual(r.status, 400); ok('non-string password rejected (no 500)');
+    assert.strictEqual(r.status, 400); ok('non-string password rejected');
     r = await call('/auth/login', 'POST', { email: 'alice@test.com', password: 123 });
     assert.strictEqual(r.status, 400); ok('non-string login password rejected');
     const bad = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' });
@@ -115,20 +149,21 @@ server.listen(0, async () => {
     // project edit
     r = await call(`/projects/${pid}`, 'PUT', { name: 'Redesign v2', description: 'Updated' }, bob.token);
     assert.strictEqual(r.status, 403); ok('member cannot edit project');
-    r = await call(`/projects/${pid}`, 'PUT', { name: 'Redesign v2', description: 'Updated' }, alice.token);
-    assert.strictEqual(r.data.project.name, 'Redesign v2'); ok('owner edits project');
+    r = await call(`/projects/${pid}`, 'PUT', { name: 'Redesign v2', description: 'Updated', color: '#10b981' }, alice.token);
+    assert.strictEqual(r.data.project.name, 'Redesign v2');
+    assert.strictEqual(r.data.project.color, '#10b981'); ok('owner edits project');
     r = await call(`/projects/${pid}`, 'PUT', { name: 123 }, alice.token);
     assert.strictEqual(r.status, 400); ok('non-string project name rejected');
 
     // clear / reassign assignee, update fields
-    r = await call(`/tasks/${tid}`, 'PUT', { assignee_id: null, priority: 'low', due_date: '2030-01-31', description: 'd' }, alice.token);
+    r = await call(`/tasks/${tid}`, 'PUT', { assignee_id: null, priority: 'low', due_date: '2030-01-31', description: 'd', tags: '' }, alice.token);
     assert.strictEqual(r.data.task.assignee_id, null);
     assert.strictEqual(r.data.task.priority, 'low');
     assert.strictEqual(r.data.task.due_date, '2030-01-31'); ok('update task fields + unassign');
 
     // comments: delete rules + notifications read
     r = await call(`/tasks/${tid}`, 'GET', null, alice.token);
-    const cid = r.data.comments[0].id; // written by bob
+    const cid = r.data.comments[0].id;
     const c2 = (await call(`/tasks/${tid}/comments`, 'POST', { body: 'alice says hi' }, alice.token)).data.comment;
     r = await call(`/comments/${c2.id}`, 'DELETE', null, bob.token);
     assert.strictEqual(r.status, 403); ok('member cannot delete others comment');
@@ -140,7 +175,7 @@ server.listen(0, async () => {
 
     // removing a member
     r = await call(`/projects/${pid}/members/99999`, 'DELETE', null, alice.token);
-    assert.strictEqual(r.status, 404); ok('remove non-member -> 404 (no 500)');
+    assert.strictEqual(r.status, 404); ok('remove non-member -> 404');
     r = await call(`/projects/${pid}/members/${alice.user.id}`, 'DELETE', null, alice.token);
     assert.strictEqual(r.status, 400); ok('owner cannot remove self');
     const removedEvt = new Promise((res) => bobSock.once('project:removed', res));
@@ -154,7 +189,6 @@ server.listen(0, async () => {
     ok('removed member stops receiving realtime events');
     r = await call(`/projects/${pid}`, 'GET', null, bob.token);
     assert.strictEqual(r.status, 403); ok('removed member loses access');
-    // put bob back for the permission checks below
     await call(`/projects/${pid}/members`, 'POST', { email: 'bob@test.com' }, alice.token);
 
     // permissions
@@ -163,8 +197,7 @@ server.listen(0, async () => {
     r = await call(`/projects/${pid}`, 'DELETE', null, alice.token);
     assert.strictEqual(r.status, 200); ok('owner deletes project');
 
-
-    // ---------- v2: admin, roles, suspend, password, leave ----------
+    // admin, roles, suspend, password, leave
     r = await call('/admin/stats', 'GET', null, alice.token);
     assert.strictEqual(r.status, 403); ok('normal user cannot open admin API');
     r = await call('/admin/stats');
@@ -185,7 +218,7 @@ server.listen(0, async () => {
     r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'superman' }, admin.token);
     assert.strictEqual(r.status, 400); ok('invalid role rejected');
 
-    // suspend bob: old token dies, login blocked, socket dropped
+    // suspend bob
     r = await call('/projects', 'POST', { name: 'Admin Test' }, alice.token); const pid2 = r.data.project.id;
     await call(`/projects/${pid2}/members`, 'POST', { email: 'bob@test.com' }, alice.token);
     const bobSock2 = ioc(base, { auth: { token: bob.token } });
@@ -248,7 +281,7 @@ server.listen(0, async () => {
     r = await call('/notifications', 'DELETE', null, alice.token);
     assert.strictEqual(r.status, 200); ok('clear notifications');
 
-    // deleting a user removes their projects and informs members
+    // deleting a user removes their projects
     r = await call(`/admin/projects/${pid2}`, 'DELETE', null, admin.token);
     assert.strictEqual(r.status, 200); ok('admin deletes project');
     r = await call(`/admin/users/${bob.user.id}`, 'DELETE', null, admin.token);
@@ -257,7 +290,6 @@ server.listen(0, async () => {
     assert.strictEqual(r.status, 401); ok('deleted user cannot login');
 
     bobSock2.close();
-
     bobSock.close();
     console.log(`\nAll ${passed} checks passed.`);
     server.close();
