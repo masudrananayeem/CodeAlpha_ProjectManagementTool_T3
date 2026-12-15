@@ -1,8 +1,11 @@
 const Database = require('better-sqlite3');
+const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
+const config = require('./config');
 
-const dbFile = process.env.DB_FILE || path.join(__dirname, 'data.sqlite');
-const db = new Database(dbFile);
+fs.mkdirSync(path.dirname(config.DB_FILE), { recursive: true });
+const db = new Database(config.DB_FILE);
 
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
@@ -13,6 +16,8 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -62,10 +67,36 @@ CREATE TABLE IF NOT EXISTS notifications (
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+`);
 
+// Purono (v1) database thakle notun column gulo jog kore dei
+const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userCols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
+if (!userCols.includes('is_active')) db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
+
+db.exec(`
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id);
 CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(task_id);
+CREATE INDEX IF NOT EXISTS idx_members_user ON project_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, is_read);
 `);
+
+// Default admin account (jodi ekhono kono admin na thake)
+const hasAdmin = db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get();
+if (!hasAdmin) {
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(config.ADMIN_EMAIL);
+  if (existing) {
+    db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(existing.id);
+  } else {
+    db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Admin', ?, ?, 'admin')").run(
+      config.ADMIN_EMAIL,
+      bcrypt.hashSync(config.ADMIN_PASSWORD, 10)
+    );
+    if (!config.isTest) {
+      console.log(`Default admin toiri hoyeche: ${config.ADMIN_EMAIL} / ${config.ADMIN_PASSWORD}  (login kore password bodlao)`);
+    }
+  }
+}
 
 module.exports = db;

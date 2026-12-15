@@ -1,11 +1,12 @@
-// End-to-end smoke test: node test.js
+// End-to-end test: npm test
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 process.env.DB_FILE = path.join(os.tmpdir(), `pm-test-${Date.now()}.sqlite`);
 process.env.PORT = 0;
+process.env.NODE_ENV = 'test';
 
-const { server } = require('./server');
+const { server } = require('../src/server');
 const { io: ioc } = require('socket.io-client');
 const assert = require('assert');
 
@@ -161,6 +162,101 @@ server.listen(0, async () => {
     assert.strictEqual(r.status, 403); ok('only owner can delete project');
     r = await call(`/projects/${pid}`, 'DELETE', null, alice.token);
     assert.strictEqual(r.status, 200); ok('owner deletes project');
+
+
+    // ---------- v2: admin, roles, suspend, password, leave ----------
+    r = await call('/admin/stats', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 403); ok('normal user cannot open admin API');
+    r = await call('/admin/stats');
+    assert.strictEqual(r.status, 401); ok('admin API needs login');
+    r = await call('/auth/login', 'POST', { email: 'admin@taskflow.local', password: 'Admin@123' });
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.data.user.role, 'admin');
+    const admin = r.data; ok('default admin can login');
+    r = await call('/admin/stats', 'GET', null, admin.token);
+    assert.strictEqual(r.status, 200); assert(r.data.totals.users >= 3); ok('admin stats');
+    r = await call('/admin/users?q=alice', 'GET', null, admin.token);
+    assert.strictEqual(r.data.users.length, 1); assert.strictEqual(r.data.total, 1); ok('admin user search');
+    r = await call('/admin/users?q=%25', 'GET', null, admin.token);
+    assert.strictEqual(r.data.users.length, 0); ok('LIKE wildcard is escaped in search');
+    r = await call(`/admin/users/${admin.user.id}`, 'PATCH', { is_active: false }, admin.token);
+    assert.strictEqual(r.status, 400); ok('admin cannot suspend self');
+    r = await call(`/admin/users/${admin.user.id}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 400); ok('admin cannot delete self');
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'superman' }, admin.token);
+    assert.strictEqual(r.status, 400); ok('invalid role rejected');
+
+    // suspend bob: old token dies, login blocked, socket dropped
+    r = await call('/projects', 'POST', { name: 'Admin Test' }, alice.token); const pid2 = r.data.project.id;
+    await call(`/projects/${pid2}/members`, 'POST', { email: 'bob@test.com' }, alice.token);
+    const bobSock2 = ioc(base, { auth: { token: bob.token } });
+    await new Promise((res) => bobSock2.on('connect', res));
+    const dropped = new Promise((res) => bobSock2.on('disconnect', res));
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { is_active: false }, admin.token);
+    assert.strictEqual(r.data.user.is_active, 0); ok('admin suspends user');
+    await dropped; ok('suspended user socket disconnected');
+    r = await call('/projects', 'GET', null, bob.token);
+    assert.strictEqual(r.status, 401); ok('suspended user token rejected');
+    r = await call('/auth/login', 'POST', { email: 'bob@test.com', password: 'secret2' });
+    assert.strictEqual(r.status, 403); ok('suspended user cannot login');
+    r = await call(`/projects/${pid2}/members`, 'POST', { email: 'bob@test.com' }, alice.token);
+    assert.strictEqual(r.status, 404); ok('suspended user cannot be added to a project');
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { is_active: true }, admin.token);
+    assert.strictEqual(r.data.user.is_active, 1); ok('admin re-activates user');
+
+    // admin password reset + role change
+    r = await call(`/admin/users/${bob.user.id}/reset-password`, 'POST', { new_password: 'abc' }, admin.token);
+    assert.strictEqual(r.status, 400); ok('short reset password rejected');
+    r = await call(`/admin/users/${bob.user.id}/reset-password`, 'POST', { new_password: 'newpass9' }, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin resets password');
+    r = await call('/auth/login', 'POST', { email: 'bob@test.com', password: 'newpass9' });
+    assert.strictEqual(r.status, 200); const bob2 = r.data; ok('login with reset password');
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'admin' }, admin.token);
+    assert.strictEqual(r.data.user.role, 'admin'); ok('admin promotes user');
+    r = await call('/admin/stats', 'GET', null, bob2.token);
+    assert.strictEqual(r.status, 200); ok('promoted user gets admin access immediately');
+    await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'user' }, admin.token);
+
+    // admin projects
+    r = await call('/admin/projects?q=Admin', 'GET', null, admin.token);
+    assert(r.data.projects.some((p) => p.id === pid2)); ok('admin lists all projects');
+    r = await call(`/admin/projects/${pid2}`, 'GET', null, admin.token);
+    assert.strictEqual(r.data.members.length, 2); ok('admin project details');
+
+    // member leave
+    r = await call(`/projects/${pid2}/leave`, 'POST', null, alice.token);
+    assert.strictEqual(r.status, 400); ok('owner cannot leave own project');
+    r = await call(`/projects/${pid2}/leave`, 'POST', null, bob2.token);
+    assert.strictEqual(r.status, 200); ok('member leaves project');
+    r = await call(`/projects/${pid2}`, 'GET', null, bob2.token);
+    assert.strictEqual(r.status, 403); ok('left member loses access');
+
+    // profile + password
+    r = await call('/auth/password', 'PUT', { current_password: 'nope', new_password: 'another1' }, alice.token);
+    assert.strictEqual(r.status, 400); ok('wrong current password rejected');
+    r = await call('/auth/password', 'PUT', { current_password: 'secret1', new_password: 'another1' }, alice.token);
+    assert.strictEqual(r.status, 200); ok('user changes password');
+    r = await call('/auth/login', 'POST', { email: 'alice@test.com', password: 'another1' });
+    assert.strictEqual(r.status, 200); ok('login with changed password');
+    r = await call('/auth/me', 'PUT', { name: 'Alice Updated' }, alice.token);
+    assert.strictEqual(r.data.user.name, 'Alice Updated'); ok('update profile name');
+    r = await call(`/projects/${pid2}`, 'PUT', { name: 'x'.repeat(200) }, alice.token);
+    assert.strictEqual(r.status, 400); ok('too long project name rejected');
+    r = await call('/projects/abc', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 404); ok('non-numeric id -> 404');
+    r = await call('/tasks/mine/list', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 200); ok('my assigned tasks endpoint');
+    r = await call('/notifications', 'DELETE', null, alice.token);
+    assert.strictEqual(r.status, 200); ok('clear notifications');
+
+    // deleting a user removes their projects and informs members
+    r = await call(`/admin/projects/${pid2}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin deletes project');
+    r = await call(`/admin/users/${bob.user.id}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin deletes user');
+    r = await call('/auth/login', 'POST', { email: 'bob@test.com', password: 'newpass9' });
+    assert.strictEqual(r.status, 401); ok('deleted user cannot login');
+
+    bobSock2.close();
 
     bobSock.close();
     console.log(`\nAll ${passed} checks passed.`);

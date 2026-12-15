@@ -1,5 +1,5 @@
 /* TaskFlow - frontend (vanilla JS) */
-const API = '/api';
+const API = (window.TASKFLOW_API || '') + '/api';
 const COLUMNS = [
   { key: 'todo', label: 'To Do' },
   { key: 'inprogress', label: 'In Progress' },
@@ -101,7 +101,8 @@ function renderAuth(mode) {
 // ---------- socket ----------
 function connectSocket() {
   if (state.socket || !state.token) return;
-  const s = io({ auth: { token: state.token } });
+  if (typeof io === 'undefined') return; // socket library load hoy nai
+  const s = io(window.TASKFLOW_API || undefined, { auth: { token: state.token } });
   state.socket = s;
   s.on('connect', () => { setLive(true); if (state.project) s.emit('project:join', state.project.project.id); });
   s.on('disconnect', () => setLive(false));
@@ -539,6 +540,7 @@ function render() {
     return renderAuth('login');
   }
   $('#userName').textContent = state.user.name;
+  $('#adminLink').classList.toggle('hidden', state.user.role !== 'admin');
   connectSocket();
   loadNotifs();
   const m = hash.match(/^#\/project\/(\d+)/);
