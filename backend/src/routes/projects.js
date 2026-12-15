@@ -70,6 +70,7 @@ router.put('/:id', (req, res) => {
   if (!isOwner(pid, req.user.id)) throw new ApiError(403, 'Only the project owner can edit project settings');
   const b = req.body || {};
   const name = textField(b.name, 'Project name', { max: 80 });
+  if (name === '') throw new ApiError(400, 'Project name cannot be empty');
   const description = textField(b.description, 'Description', { max: 2000 });
   const p = db.prepare('SELECT * FROM projects WHERE id = ?').get(pid);
   const color = b.color !== undefined ? (isHexColor(b.color) ? b.color.trim() : p.color) : p.color;
@@ -103,6 +104,7 @@ router.post('/:id/members', (req, res) => {
   const pid = paramId(req.params.id, 'Project');
   if (!isOwner(pid, req.user.id)) throw new ApiError(403, 'Only the project owner can invite members');
   const email = String((req.body || {}).email || '').trim().toLowerCase();
+  if (!email) throw new ApiError(400, 'Email address is required');
   const user = db.prepare('SELECT * FROM users WHERE email = ? AND is_active = 1').get(email);
   if (!user) throw new ApiError(404, 'No active user found with that email address');
   if (isMember(pid, user.id)) throw new ApiError(409, 'User is already a member of this project');

@@ -10,7 +10,7 @@ const PROJECT_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '
 
 const state = {
   token: localStorage.getItem('tf_token'),
-  user: JSON.parse(localStorage.getItem('tf_user') || 'null'),
+  user: (() => { try { return JSON.parse(localStorage.getItem('tf_user') || 'null'); } catch { return null; } })(),
   theme: localStorage.getItem('tf_theme') || 'light',
   socket: null,
   project: null, // { project, members, tasks, activity }
@@ -198,7 +198,7 @@ function connectSocket() {
       if (t) t.comment_count = Math.max(0, (t.comment_count || 1) - 1);
       renderBoard();
     }
-    if (state.openTaskId === p.taskId) { const el = $(`[data-comment="${p.commentId}"]`); if (el) el.remove(); }
+    if (state.openTaskId === p.taskId) { const el = $(`[data-comment="${p.commentId}"]`); if (el) el.remove(); syncCommentCount(); }
   });
   s.on('members:changed', (p) => { if (state.project) { pushActivity(p.activity); refreshProject(true); } });
   s.on('project:updated', (p) => { if (state.project && p.project.id === cur()) { pushActivity(p.activity); refreshProject(true); } });
@@ -258,12 +258,16 @@ function renderNotifs() {
 $('#notifBtn').onclick = (e) => { e.stopPropagation(); $('#notifPanel').classList.toggle('hidden'); };
 document.addEventListener('click', (e) => { if (!e.target.closest('.notif-wrap')) $('#notifPanel').classList.add('hidden'); });
 $('#markRead').onclick = async () => {
-  await api('/notifications/read', 'POST');
-  state.notifications.forEach((n) => (n.is_read = 1)); state.unread = 0; renderNotifs();
+  try {
+    await api('/notifications/read', 'POST');
+    state.notifications.forEach((n) => (n.is_read = 1)); state.unread = 0; renderNotifs();
+  } catch (e) { toast(e.message, true); }
 };
 $('#clearNotifs').onclick = async () => {
-  await api('/notifications', 'DELETE');
-  state.notifications = []; state.unread = 0; renderNotifs();
+  try {
+    await api('/notifications', 'DELETE');
+    state.notifications = []; state.unread = 0; renderNotifs();
+  } catch (e) { toast(e.message, true); }
 };
 $('#logoutBtn').onclick = logout;
 $('#profileBtn').onclick = profileModal;
@@ -616,12 +620,22 @@ function renderActivity() {
     </div>`).join('');
 }
 
+function renderAssigneeFilter() {
+  const sel = $('#fAssignee');
+  if (!sel || !state.project) return;
+  const prev = state.filters.assignee;
+  sel.innerHTML = `<option value="">All Assignees</option><option value="unassigned">Unassigned</option>` +
+    state.project.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : '';
+  state.filters.assignee = sel.value;
+}
+
 async function refreshProject(quiet) {
   if (!state.project) return;
   try {
     const d = await api('/projects/' + state.project.project.id);
     state.project = d;
-    renderHead(); renderBoard(); renderActivity();
+    renderHead(); renderAssigneeFilter(); renderBoard(); renderActivity();
   } catch (e) { if (!quiet) toast(e.message, true); }
 }
 
@@ -769,10 +783,15 @@ function commentHTML(c) {
 function bindCommentDelete(root) {
   root.querySelectorAll('[data-del]').forEach((b) => {
     b.onclick = async () => {
-      try { await api('/comments/' + b.dataset.del, 'DELETE'); const el = b.closest('.comment'); if (el) el.remove(); await refreshProject(true); }
+      try { await api('/comments/' + b.dataset.del, 'DELETE'); const el = b.closest('.comment'); if (el) el.remove(); syncCommentCount(); await refreshProject(true); }
       catch (e) { toast(e.message, true); }
     };
   });
+}
+function syncCommentCount() {
+  const el = $('#commentCount');
+  const box = $('#commentList');
+  if (el && box) el.textContent = box.querySelectorAll('.comment').length;
 }
 function appendComment(c) {
   const box = $('#commentList');
@@ -780,10 +799,13 @@ function appendComment(c) {
   const empty = $('#noComments'); if (empty) empty.remove();
   box.insertAdjacentHTML('beforeend', commentHTML(c));
   bindCommentDelete(box);
+  syncCommentCount();
   box.scrollTop = box.scrollHeight;
 }
 
 async function openTask(id, silent) {
+  const prevCommentDraft = silent && $('#cForm textarea') ? $('#cForm textarea').value : '';
+  const prevSubDraft = silent && $('#subForm input') ? $('#subForm input').value : '';
   let data;
   try { data = await api('/tasks/' + id); } catch (e) { if (!silent) toast(e.message, true); return; }
   const { task, comments, subtasks = [] } = data;
@@ -836,7 +858,7 @@ async function openTask(id, silent) {
       </div>
 
       <div>
-        <h3>Comments (${comments.length})</h3>
+        <h3>Comments (<span id="commentCount">${comments.length}</span>)</h3>
         <div class="comments" id="commentList">${comments.length ? comments.map(commentHTML).join('') : '<div id="noComments" class="empty" style="padding:18px 0">No comments yet. Start the discussion!</div>'}</div>
         <form class="comment-form" id="cForm">
           <textarea name="body" placeholder="Write a comment..." required></textarea>
@@ -847,6 +869,8 @@ async function openTask(id, silent) {
 
   const list = $('#commentList');
   list.scrollTop = list.scrollHeight;
+  if (prevCommentDraft && $('#cForm textarea')) $('#cForm textarea').value = prevCommentDraft;
+  if (prevSubDraft && $('#subForm input')) $('#subForm input').value = prevSubDraft;
   bindCommentDelete(list);
 
   // Subtask handlers
@@ -961,3 +985,5 @@ function render() {
 }
 window.addEventListener('hashchange', render);
 render();
+
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#overlay')) closeModal(); });

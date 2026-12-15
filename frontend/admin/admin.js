@@ -2,7 +2,7 @@
 const API = (window.TASKFLOW_API || '') + '/api';
 const state = {
   token: localStorage.getItem('tf_admin_token'),
-  user: JSON.parse(localStorage.getItem('tf_admin_user') || 'null'),
+  user: (() => { try { return JSON.parse(localStorage.getItem('tf_admin_user') || 'null'); } catch { return null; } })(),
   view: 'dashboard',
   q: { users: '', projects: '' },
   page: { users: 1, projects: 1 },
@@ -239,3 +239,5 @@ function render() {
   renderShell(); loadView();
 }
 render();
+
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#ov')) $('#modalRoot').innerHTML = ''; });
