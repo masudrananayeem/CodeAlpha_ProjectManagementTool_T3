@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TaskFlow - Project Management Tool</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header id="topbar" class="topbar hidden">
+    <a href="#/projects" class="brand">&#9638; TaskFlow</a>
+    <div class="topbar-right">
+      <div class="notif-wrap">
+        <button id="notifBtn" class="icon-btn" title="Notifications">
+          &#128276;<span id="notifBadge" class="badge hidden">0</span>
+        </button>
+        <div id="notifPanel" class="notif-panel hidden">
+          <div class="notif-head">
+            <strong>Notifications</strong>
+            <button id="markRead" class="link-btn">Mark all read</button>
+          </div>
+          <div id="notifList"></div>
+        </div>
+      </div>
+      <span id="userName" class="user-name"></span>
+      <button id="logoutBtn" class="btn btn-ghost">Logout</button>
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <div id="modalRoot"></div>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
