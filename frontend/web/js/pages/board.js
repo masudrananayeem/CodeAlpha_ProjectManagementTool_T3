@@ -1,20 +1,18 @@
 // ---------- Kanban Board ----------
 async function renderProject(id) {
   app.innerHTML = '<div class="container"><div class="empty">Loading project board...</div></div>';
-  if (state.socket && state.project && String(state.project.project.id) !== String(id)) {
-    state.socket.emit('project:leave', state.project.project.id);
-  }
-  const seq = state.seq;
   let data;
   try {
     data = await api('/projects/' + id);
   } catch (e) {
-    if (seq !== state.seq) return;
-    state.pendingTask = null; toast(e.message, true); location.hash = '#/projects'; return;
+    toast(e.message, true);
+    app.innerHTML = `<div class="container"><div class="empty">${esc(e.message)}<br><br><a class="btn btn-light btn-sm" href="/projects">&larr; Back to Projects</a></div></div>`;
+    return;
   }
-  if (seq !== state.seq || !state.token) return;
   state.project = data;
   state.filters = { search: '', priority: '', assignee: '' };
+  state.colLimit = {};
+  document.title = data.project.name + ' — TaskFlow';
   const { project } = state.project;
   const isOwner = String(project.owner_id) === String(state.user.id);
 
@@ -22,7 +20,7 @@ async function renderProject(id) {
     <div class="container">
       <div class="board-head">
         <div>
-          <a href="#/projects" class="back-link">&larr; Back to Projects</a>
+          <a href="/projects" class="back-link">&larr; Back to Projects</a>
           <div class="board-title-row">
             <span class="board-dot" id="pDot" style="background:${esc(project.color || '#6366f1')}"></span>
             <h2 id="pTitle"></h2>
@@ -32,7 +30,7 @@ async function renderProject(id) {
         </div>
         <div class="board-right">
           <div class="members" id="memberBar"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+          <div class="board-actions">
             <button class="btn btn-light btn-sm" id="toggleActivity">${state.showActivity ? 'Hide Activity' : 'Show Activity'}</button>
             <button class="btn btn-light btn-sm" id="manageMembers">Team (${data.members.length})</button>
             ${isOwner
@@ -95,18 +93,19 @@ async function renderProject(id) {
     $('#editProject').onclick = () => projectModal(state.project.project);
     $('#delProject').onclick = async () => {
       if (!confirm('Delete this project and all its tasks permanently?')) return;
-      try { await api('/projects/' + project.id, 'DELETE'); location.hash = '#/projects'; } catch (e) { toast(e.message, true); }
+      try { await api('/projects/' + project.id, 'DELETE'); location.href = '/projects'; } catch (e) { toast(e.message, true); }
     };
   } else {
     $('#leaveProject').onclick = async () => {
       if (!confirm('Leave this project? You will lose access to its board.')) return;
-      try { await api(`/projects/${project.id}/leave`, 'POST'); toast('You left the project'); location.hash = '#/projects'; } catch (e) { toast(e.message, true); }
+      try { await api(`/projects/${project.id}/leave`, 'POST'); toast('You left the project'); location.href = '/projects'; } catch (e) { toast(e.message, true); }
     };
   }
 
-  connectSocket();
-  if (state.socket) { state.socket.emit('project:join', project.id); setLive(state.socket.connected); }
-  if (state.pendingTask) { const tid = state.pendingTask; state.pendingTask = null; openTask(tid); }
+  const s = connectSocket();
+  if (s) bindBoardSocket(s);
+  const tid = getParams().get('task');
+  if (tid) openTask(tid);
 }
 
 function renderHead() {
@@ -160,8 +159,7 @@ async function refreshProject(quiet) {
 }
 
 function taskCard(t) {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const today = todayStr();
   const overdue = t.due_date && t.due_date < today && t.status !== 'done';
   const tags = (t.tags || '').split(',').map((s) => s.trim()).filter(Boolean);
   const hasChecklist = t.subtask_total > 0;
@@ -202,15 +200,24 @@ function renderBoard() {
   const tasks = state.project.tasks.filter(matchesFilter);
   board.innerHTML = COLUMNS.map((c) => {
     const list = tasks.filter((t) => t.status === c.key).sort((a, b) => a.position - b.position);
+    const limit = state.colLimit[c.key] || COLUMN_PAGE;
+    const shown = list.slice(0, limit);
+    const left = list.length - shown.length;
     return `<div class="column" data-status="${c.key}">
       <div class="col-head">
         <span class="col-title"><span class="col-dot" style="background:${c.color}"></span>${c.label}</span>
         <span class="count">${list.length}</span>
       </div>
-      <div class="cards">${list.map(taskCard).join('')}</div>
+      <div class="cards">${shown.map(taskCard).join('')}</div>
+      ${left > 0 ? `<button class="show-more" data-status="${c.key}">Show ${Math.min(COLUMN_PAGE, left)} more (${left} left)</button>` : ''}
       <button class="add-task" data-status="${c.key}">+ Add task</button>
     </div>`;
   }).join('');
+
+  board.querySelectorAll('.show-more').forEach((b) => (b.onclick = () => {
+    state.colLimit[b.dataset.status] = (state.colLimit[b.dataset.status] || COLUMN_PAGE) + COLUMN_PAGE;
+    renderBoard();
+  }));
 
   board.querySelectorAll('.add-task').forEach((b) => (b.onclick = () => taskModal(null, b.dataset.status)));
   board.querySelectorAll('.task-card').forEach((c) => {
@@ -240,4 +247,13 @@ function renderBoard() {
       } catch (err) { toast(err.message, true); }
     };
   });
+}
+
+
+// ---------- boot ----------
+if (requireLogin()) {
+  initLayout('projects');
+  const pid = getParams().get('id');
+  if (!pid) location.replace('/projects');
+  else renderProject(pid);
 }

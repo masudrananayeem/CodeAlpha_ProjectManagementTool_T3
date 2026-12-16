@@ -2,7 +2,7 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { User, Project, Task, Comment, Notification } = require('../models');
 const { auth, adminOnly } = require('../middleware/auth');
-const { ApiError, asyncH, isStr, paramId, textField, pageParams, escapeRegex, publicUser } = require('../utils');
+const { ApiError, asyncH, isStr, paramId, textField, pageParams, pageMeta, pickEnum, escapeRegex, publicUser } = require('../utils');
 const { memberIds, deleteProjectCascade } = require('../services');
 const rt = require('../realtime');
 const { ROLES } = require('../config');
@@ -60,14 +60,23 @@ router.get(
 router.get(
   '/users',
   asyncH(async (req, res) => {
-    const { limit, page, offset } = pageParams(req.query);
+    const pp = pageParams(req.query);
     const q = escapeRegex(req.query.q);
-    const filter = q ? { $or: [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }] } : {};
+    const filter = {};
+    if (q) filter.$or = [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }];
+    const role = pickEnum(req.query.role, ROLES);
+    if (role) filter.role = role;
+    const status = pickEnum(req.query.status, ['active', 'suspended']);
+    if (status) filter.is_active = status === 'active';
 
-    const [total, docs] = await Promise.all([
-      User.countDocuments(filter),
-      User.find(filter).sort({ created_at: -1 }).skip(offset).limit(limit).select('name email role is_active created_at').lean(),
-    ]);
+    const total = await User.countDocuments(filter);
+    const { page, pages, limit, offset } = pageMeta(total, pp.page, pp.limit);
+    const docs = await User.find(filter)
+      .sort({ created_at: -1, _id: -1 })
+      .skip(offset)
+      .limit(limit)
+      .select('name email role is_active created_at')
+      .lean();
 
     const uids = docs.map((u) => u._id);
     const [projCounts, taskCounts] = await Promise.all([
@@ -90,7 +99,7 @@ router.get(
       task_count: tMap.get(String(u._id)) || 0,
     }));
 
-    res.json({ users, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+    res.json({ users, total, page, pages, limit });
   })
 );
 
@@ -168,14 +177,18 @@ router.delete(
 router.get(
   '/projects',
   asyncH(async (req, res) => {
-    const { limit, page, offset } = pageParams(req.query);
+    const pp = pageParams(req.query);
     const q = escapeRegex(req.query.q);
     const filter = q ? { name: { $regex: q, $options: 'i' } } : {};
 
-    const [total, docs] = await Promise.all([
-      Project.countDocuments(filter),
-      Project.find(filter).populate('owner_id', 'name email').sort({ created_at: -1 }).skip(offset).limit(limit).lean(),
-    ]);
+    const total = await Project.countDocuments(filter);
+    const { page, pages, limit, offset } = pageMeta(total, pp.page, pp.limit);
+    const docs = await Project.find(filter)
+      .populate('owner_id', 'name email')
+      .sort({ created_at: -1, _id: -1 })
+      .skip(offset)
+      .limit(limit)
+      .lean();
 
     const pids = docs.map((p) => p._id);
     const taskStats = await Task.aggregate([
@@ -206,7 +219,7 @@ router.get(
       };
     });
 
-    res.json({ projects, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+    res.json({ projects, total, page, pages, limit });
   })
 );
 
@@ -229,9 +242,16 @@ router.get(
         role: m.role,
       }));
 
-    const taskDocs = await Task.find({ project_id: pid })
+    const pp = pageParams(req.query, 10);
+    const taskFilter = { project_id: pid };
+    const taskTotal = await Task.countDocuments(taskFilter);
+    const tm = pageMeta(taskTotal, pp.page, pp.limit);
+    const doneTotal = await Task.countDocuments({ project_id: pid, status: 'done' });
+    const taskDocs = await Task.find(taskFilter)
       .populate('assignee_id', 'name')
-      .sort({ status: 1, position: 1 })
+      .sort({ created_at: -1, _id: -1 })
+      .skip(tm.offset)
+      .limit(tm.limit)
       .lean();
     const tids = taskDocs.map((t) => t._id);
     const counts = await Comment.aggregate([
@@ -261,6 +281,11 @@ router.get(
       },
       members,
       tasks,
+      task_total: taskTotal,
+      task_done: doneTotal,
+      page: tm.page,
+      pages: tm.pages,
+      limit: tm.limit,
     });
   })
 );

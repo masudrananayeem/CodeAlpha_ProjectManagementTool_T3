@@ -161,6 +161,38 @@ const ok = (name) => { passed++; console.log('  PASS', name); };
     r = await call('/notifications', 'GET', null, bob.token);
     assert.strictEqual(r.data.notifications.length, 0); ok('clear notifications');
 
+    // ---------- pagination ----------
+    for (let i = 1; i <= 25; i++) await call('/projects', 'POST', { name: 'Bulk ' + String(i).padStart(2, '0') }, alice.token);
+    r = await call('/projects?page=1&limit=10', 'GET', null, alice.token);
+    assert.strictEqual(r.data.projects.length, 10); assert(r.data.total >= 25); assert.strictEqual(r.data.page, 1); ok('projects: first page honours limit');
+    const firstIds = r.data.projects.map((p) => p.id);
+    r = await call('/projects?page=2&limit=10', 'GET', null, alice.token);
+    assert.strictEqual(r.data.projects.length, 10); assert(r.data.projects.every((p) => !firstIds.includes(p.id))); ok('projects: pages do not overlap');
+    r = await call('/projects?page=9999&limit=10', 'GET', null, alice.token);
+    assert.strictEqual(r.data.page, r.data.pages); assert(r.data.projects.length > 0); ok('projects: page past the end clamps to last page');
+    r = await call('/projects?q=bulk 2&limit=50', 'GET', null, alice.token);
+    assert(r.data.total >= 6 && r.data.projects.every((p) => /bulk 2/i.test(p.name))); ok('projects: search is applied server-side');
+    r = await call('/projects?role=shared&limit=50', 'GET', null, alice.token);
+    assert(r.data.projects.every((p) => p.owner_id !== alice.user.id)); ok('projects: role filter');
+    r = await call('/projects?limit=100000', 'GET', null, alice.token);
+    assert(r.data.limit <= 100); ok('projects: limit is capped');
+    r = await call('/projects/summary', 'GET', null, alice.token);
+    assert(r.data.projects >= 26 && r.data.owned >= 25 && typeof r.data.tasks === 'number'); ok('projects summary totals');
+    r = await call('/tasks/mine/count', 'GET', null, bob.token);
+    assert(typeof r.data.open === 'number'); ok('my tasks count endpoint');
+    r = await call('/tasks/mine/list?page=1&limit=1&status=all', 'GET', null, bob.token);
+    assert.strictEqual(r.data.tasks.length <= 1, true); assert(typeof r.data.pages === 'number'); ok('my tasks list is paginated');
+    r = await call('/admin/users?limit=2&page=1', 'GET', null, admin.token);
+    assert.strictEqual(r.data.users.length, 2); assert(r.data.pages >= 2); ok('admin users paginated');
+    r = await call('/admin/users?role=admin', 'GET', null, admin.token);
+    assert(r.data.users.length >= 1 && r.data.users.every((u) => u.role === 'admin')); ok('admin users role filter');
+    r = await call('/admin/projects?limit=10&page=2', 'GET', null, admin.token);
+    assert.strictEqual(r.data.page, 2); assert(r.data.total >= 26); ok('admin projects paginated');
+    r = await call(`/admin/projects/${pid}?limit=1&page=1`, 'GET', null, admin.token);
+    assert(typeof r.data.task_total === 'number' && r.data.tasks.length <= 1); ok('admin project tasks paginated');
+    r = await call('/notifications?limit=1&page=1', 'GET', null, alice.token);
+    assert(typeof r.data.total === 'number' && typeof r.data.pages === 'number'); ok('notifications paginated');
+
     // suspend flow (token, socket, login)
     const bobSock2 = ioc(base, { auth: { token: bob.token } });
     await new Promise((res) => bobSock2.on('connect', res));

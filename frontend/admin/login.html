@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sign in — TaskFlow Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/admin/assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin/css/base.css" />
+  <link rel="stylesheet" href="/admin/css/login.css" />
+  <link rel="stylesheet" href="/admin/css/layout.css" />
+  <link rel="stylesheet" href="/admin/css/cards.css" />
+  <link rel="stylesheet" href="/admin/css/tables.css" />
+  <link rel="stylesheet" href="/admin/css/modal.css" />
+  <link rel="stylesheet" href="/admin/css/pager.css" />
+  <link rel="stylesheet" href="/admin/css/responsive.css" />
+</head>
+<body>
+  <main class="login-wrap">
+    <div class="login">
+      <h1>TaskFlow Admin</h1>
+      <p>Sign in with an administrator account</p>
+      <form id="lf">
+        <label for="a-email">Email</label><input id="a-email" name="email" type="email" placeholder="admin@taskflow.local" autocomplete="username" required />
+        <label for="a-pw">Password</label><input id="a-pw" name="password" type="password" autocomplete="current-password" required />
+        <div class="error" id="err" role="alert"></div>
+        <button class="btn" type="submit">Sign In</button>
+      </form>
+      <a class="back-site" href="/">&larr; Back to web app</a>
+    </div>
+  </main>
+  <div id="modalRoot"></div>
+  <div id="toasts" class="toasts"></div>
+  <script src="/admin/config.js"></script>
+  <script src="/admin/js/core/state.js"></script>
+  <script src="/admin/js/core/utils.js"></script>
+  <script src="/admin/js/core/api.js"></script>
+  <script src="/admin/js/pages/login.js"></script>
+</body>
+</html>

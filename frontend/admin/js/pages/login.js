@@ -1,27 +1,17 @@
-// ---------- Login ----------
-function renderLogin() {
-  root.innerHTML = `
-    <div class="login-wrap">
-      <div class="login">
-        <h1>TaskFlow Admin</h1>
-        <p>Sign in with an administrator account</p>
-        <form id="lf">
-          <label>Email</label><input name="email" type="email" placeholder="admin@taskflow.local" required />
-          <label>Password</label><input name="password" type="password" required />
-          <div class="error" id="err"></div>
-          <button class="btn" type="submit">Sign In</button>
-        </form>
-      </div>
-    </div>`;
+// login.html
+if (state.token && state.user && state.user.role === 'admin') location.replace('/admin/');
+else {
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true; $('#err').textContent = '';
     try {
       const d = await api('/auth/login', 'POST', Object.fromEntries(new FormData(e.target)));
-      if (d.user.role !== 'admin') { $('#err').textContent = 'This account does not have administrator privileges'; return; }
+      if (d.user.role !== 'admin') { $('#err').textContent = 'This account does not have administrator privileges'; btn.disabled = false; return; }
       state.token = d.token; state.user = d.user;
       localStorage.setItem('tf_admin_token', d.token);
       localStorage.setItem('tf_admin_user', JSON.stringify(d.user));
-      render();
-    } catch (err) { $('#err').textContent = err.message; }
+      location.href = '/admin/';
+    } catch (err) { $('#err').textContent = err.message; btn.disabled = false; }
   };
 }

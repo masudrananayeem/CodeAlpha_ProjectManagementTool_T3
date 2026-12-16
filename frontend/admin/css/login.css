@@ -11,3 +11,5 @@ input, select { width:100%; padding:10px 12px; border:1px solid var(--border); b
 input:focus { outline:none; border-color:var(--primary); }
 .error { color:var(--danger); font-size:13px; min-height:18px; margin:8px 0; }
 .login .btn { width:100%; margin-top:10px; padding:11px; }
+
+.back-site { display:block; text-align:center; margin-top:16px; font-size:13px; color:var(--muted); }

@@ -41,6 +41,7 @@
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(305px, 1fr)); gap: 18px; }
 .project-card {
+  color: inherit; text-decoration: none;
   background: var(--card); border-radius: var(--radius); padding: 22px; cursor: pointer;
   border: 1px solid var(--border); box-shadow: var(--shadow-sm);
   transition: transform 0.16s, box-shadow 0.16s, border-color 0.16s;
@@ -71,3 +72,29 @@
 .swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.12s; }
 .swatch:hover { transform: scale(1.12); }
 .swatch.selected { border-color: var(--text); box-shadow: 0 0 0 2px var(--card) inset; }
+
+.proj-toolbar input[type="search"] { -webkit-appearance: none; appearance: none; }
+.proj-toolbar select { width: auto; max-width: 170px; padding: 8px 12px; font-size: 13.5px; }
+.container.narrow { max-width: 860px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.danger-text { color: var(--danger); }
+.muted { color: var(--muted); }
+
+/* Account page cards */
+.card-block { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 18px; box-shadow: var(--shadow-sm); }
+.card-block h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+.acc-id { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; word-break: break-all; }
+.avatar.lg { width: 52px; height: 52px; font-size: 18px; }
+.form-actions { margin-top: 16px; display: flex; justify-content: flex-end; }
+
+/* Notifications page */
+.notif-page-list { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); }
+.notif-row { display: flex; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.45; }
+.notif-row:last-child { border-bottom: 0; }
+.notif-row.clickable { cursor: pointer; }
+.notif-row.clickable:hover { background: var(--bg-subtle); }
+.notif-row.unread { background: var(--primary-soft); }
+.notif-row small { color: var(--muted); font-size: 12px; }
+.notif-dot { width: 9px; height: 9px; border-radius: 50%; background: transparent; margin-top: 6px; flex-shrink: 0; }
+.notif-row.unread .notif-dot { background: var(--primary); }
+.notif-msg { word-break: break-word; }

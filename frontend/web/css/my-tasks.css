@@ -9,3 +9,7 @@
   display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
   padding: 3px 10px; border-radius: 99px; background: var(--bg-subtle); color: var(--text);
 }
+
+.row-link { cursor: pointer; }
+.row-title { color: var(--text); }
+.row-title:hover { color: var(--primary); }

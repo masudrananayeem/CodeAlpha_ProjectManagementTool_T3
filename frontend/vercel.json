@@ -1,7 +1,64 @@
 {
   "rewrites": [
-    { "source": "/admin", "destination": "/admin/index.html" },
-    { "source": "/", "destination": "/web/index.html" },
-    { "source": "/:path*", "destination": "/web/:path*" }
+    {
+      "source": "/admin",
+      "destination": "/admin/index.html"
+    },
+    {
+      "source": "/admin/",
+      "destination": "/admin/index.html"
+    },
+    {
+      "source": "/admin/login",
+      "destination": "/admin/login.html"
+    },
+    {
+      "source": "/admin/users",
+      "destination": "/admin/users.html"
+    },
+    {
+      "source": "/admin/projects",
+      "destination": "/admin/projects.html"
+    },
+    {
+      "source": "/admin/project",
+      "destination": "/admin/project.html"
+    },
+    {
+      "source": "/",
+      "destination": "/web/index.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/web/login.html"
+    },
+    {
+      "source": "/register",
+      "destination": "/web/register.html"
+    },
+    {
+      "source": "/projects",
+      "destination": "/web/projects.html"
+    },
+    {
+      "source": "/project",
+      "destination": "/web/project.html"
+    },
+    {
+      "source": "/my-tasks",
+      "destination": "/web/my-tasks.html"
+    },
+    {
+      "source": "/notifications",
+      "destination": "/web/notifications.html"
+    },
+    {
+      "source": "/account",
+      "destination": "/web/account.html"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/web/:path*"
+    }
   ]
 }

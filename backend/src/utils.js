@@ -59,11 +59,21 @@ const publicUser = (u) => ({
   created_at: u.created_at,
 });
 
+// Reads ?page=&limit= (safe defaults, limit capped at 100)
 const pageParams = (q, defLimit = 20) => {
   const limit = Math.min(100, Math.max(1, parseInt(q.limit, 10) || defLimit));
   const page = Math.max(1, parseInt(q.page, 10) || 1);
   return { limit, page, offset: (page - 1) * limit };
 };
+
+// Count aaga niye page clamp kore (page > last page hole last page dei), tarpor offset dei
+const pageMeta = (total, page, limit) => {
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const p = Math.min(Math.max(1, page), pages);
+  return { total, page: p, pages, limit, offset: (p - 1) * limit };
+};
+
+const pickEnum = (v, allowed, fallback = '') => (allowed.includes(v) ? v : fallback);
 
 const escapeRegex = (q) => String(q || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -79,5 +89,7 @@ module.exports = {
   normalizeTags,
   publicUser,
   pageParams,
+  pageMeta,
+  pickEnum,
   escapeRegex,
 };

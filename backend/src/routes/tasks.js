@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const { Task, Comment } = require('../models');
 const { auth } = require('../middleware/auth');
-const { ApiError, asyncH, isDate, toId, paramId, textField, normalizeTags } = require('../utils');
+const { ApiError, asyncH, isDate, toId, paramId, textField, normalizeTags, pageParams, pageMeta, pickEnum, escapeRegex } = require('../utils');
+const mongoose = require('mongoose');
 const { isMember, serializeTask, getTask, serializeSubtasks, getComment, logActivity } = require('../services');
 const rt = require('../realtime');
 const { STATUSES, PRIORITIES } = require('../config');
@@ -10,14 +11,54 @@ router.use(auth);
 
 const LABEL = { todo: 'To Do', inprogress: 'In Progress', review: 'Review', done: 'Done' };
 
+// Navbar er "open tasks" pill er jonno halka count (puro list ar ante hoy na)
+router.get(
+  '/mine/count',
+  asyncH(async (req, res) => {
+    const open = await Task.countDocuments({ assignee_id: req.user.id, status: { $ne: 'done' } });
+    res.json({ open });
+  })
+);
+
+// ?page=&limit=&status=open|todo|inprogress|review|done|all &priority= &q=
 router.get(
   '/mine/list',
   asyncH(async (req, res) => {
-    const tasks = await Task.find({ assignee_id: req.user.id })
-      .populate('project_id', 'name color')
-      .populate('assignee_id', 'name')
-      .populate('created_by', 'name')
-      .lean();
+    const pp = pageParams(req.query, 15);
+    const uid = new mongoose.Types.ObjectId(req.user.id);
+    const filter = { assignee_id: uid };
+
+    const status = pickEnum(req.query.status, ['open', ...STATUSES], 'all');
+    if (status === 'open') filter.status = { $ne: 'done' };
+    else if (status !== 'all') filter.status = status;
+    const priority = pickEnum(req.query.priority, PRIORITIES);
+    if (priority) filter.priority = priority;
+    const q = escapeRegex(req.query.q);
+    if (q) filter.title = { $regex: q, $options: 'i' };
+
+    const total = await Task.countDocuments(filter);
+    const { page, pages, limit, offset } = pageMeta(total, pp.page, pp.limit);
+
+    // order: open first, then has-due-date (earliest first), then newest
+    const rows = await Task.aggregate([
+      { $match: filter },
+      {
+        $addFields: {
+          _done: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] },
+          _noDue: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$due_date', ''] } }, 0] }, 0, 1] },
+          _due: { $ifNull: ['$due_date', ''] },
+        },
+      },
+      { $sort: { _done: 1, _noDue: 1, _due: 1, created_at: -1, _id: -1 } },
+      { $skip: offset },
+      { $limit: limit },
+      { $project: { _done: 0, _noDue: 0, _due: 0 } },
+    ]);
+    const tasks = await Task.populate(rows, [
+      { path: 'project_id', select: 'name color' },
+      { path: 'assignee_id', select: 'name' },
+      { path: 'created_by', select: 'name' },
+    ]);
 
     const ids = tasks.map((t) => t._id);
     const counts = await Comment.aggregate([
@@ -26,18 +67,8 @@ router.get(
     ]);
     const countMap = new Map(counts.map((x) => [String(x._id), x.c]));
 
-    const list = tasks
-      .filter((t) => t.project_id)
-      .map((t) => serializeTask(t, countMap.get(String(t._id)) || 0))
-      .sort((a, b) => {
-        const doneDiff = (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0);
-        if (doneDiff !== 0) return doneDiff;
-        if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date);
-        if (a.due_date) return -1;
-        if (b.due_date) return 1;
-        return new Date(b.created_at) - new Date(a.created_at);
-      });
-    res.json({ tasks: list });
+    const list = tasks.filter((t) => t.project_id).map((t) => serializeTask(t, countMap.get(String(t._id)) || 0));
+    res.json({ tasks: list, total, page, pages, limit });
   })
 );
 

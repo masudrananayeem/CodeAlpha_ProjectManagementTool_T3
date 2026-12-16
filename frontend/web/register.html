@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Create account — TaskFlow</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/navbar.css" />
+  <link rel="stylesheet" href="/css/forms.css" />
+  <link rel="stylesheet" href="/css/auth.css" />
+  <link rel="stylesheet" href="/css/dashboard.css" />
+  <link rel="stylesheet" href="/css/board.css" />
+  <link rel="stylesheet" href="/css/my-tasks.css" />
+  <link rel="stylesheet" href="/css/modals.css" />
+  <link rel="stylesheet" href="/css/toasts.css" />
+  <link rel="stylesheet" href="/css/pager.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <span class="brand-logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
+        <span>TaskFlow</span>
+      </div>
+      <p class="sub">Create your free workspace account to start collaborating.</p>
+      <form id="authForm" data-mode="register">
+        <label for="f-name">Full Name</label><input id="f-name" name="name" placeholder="Jane Doe" autocomplete="name" required />
+          <label for="f-email">Email Address</label><input id="f-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required />
+        <label for="f-pw">Password</label><input id="f-pw" name="password" type="password" minlength="6" placeholder="Minimum 6 characters" autocomplete="new-password" required />
+        <div class="error" id="authErr" role="alert"></div>
+        <button class="btn" type="submit">Create Account</button>
+      </form>
+      <div class="switch">Already have an account? <a href="/login" data-keep-next>Sign in</a></div>
+      
+    </div>
+  </main>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="/config.js"></script>
+  <script src="/js/core/state.js"></script>
+  <script src="/js/core/theme.js"></script>
+  <script src="/js/core/utils.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/pages/auth.js"></script>
+</body>
+</html>

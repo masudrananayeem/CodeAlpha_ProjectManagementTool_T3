@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Projects — TaskFlow</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/navbar.css" />
+  <link rel="stylesheet" href="/css/forms.css" />
+  <link rel="stylesheet" href="/css/auth.css" />
+  <link rel="stylesheet" href="/css/dashboard.css" />
+  <link rel="stylesheet" href="/css/board.css" />
+  <link rel="stylesheet" href="/css/my-tasks.css" />
+  <link rel="stylesheet" href="/css/modals.css" />
+  <link rel="stylesheet" href="/css/toasts.css" />
+  <link rel="stylesheet" href="/css/pager.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+  <main id="app">
+    <div class="container">
+      <div class="hero-banner">
+        <div>
+          <h2 id="welcomeName">Welcome back</h2>
+          <p>Organize team boards, track milestones, and ship faster in real time.</p>
+        </div>
+        <button class="btn" id="newProject">+ New Project</button>
+      </div>
+      <div id="kpiStrip" class="kpi-grid"></div>
+      <div class="proj-toolbar" id="projToolbar">
+        <input id="projSearch" type="search" placeholder="Search projects..." aria-label="Search projects" />
+        <div class="proj-tabs" id="projTabs">
+          <button class="proj-tab active" data-role="all">All</button>
+          <button class="proj-tab" data-role="owned">Owned by me</button>
+          <button class="proj-tab" data-role="shared">Shared with me</button>
+        </div>
+      </div>
+      <div id="projGrid" class="grid"><div class="empty" style="grid-column:1/-1">Loading projects...</div></div>
+      <div id="projPager"></div>
+    </div>
+  </main>
+  <div id="modalRoot"></div>
+  <div id="toasts" class="toasts"></div>
+
+  <script src="/config.js"></script>
+  <script src="/vendor/socket.io.min.js"></script>
+  <script src="/js/core/state.js"></script>
+  <script src="/js/core/theme.js"></script>
+  <script src="/js/core/utils.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/modal.js"></script>
+  <script src="/js/core/pager.js"></script>
+  <script src="/js/features/layout.js"></script>
+  <script src="/js/features/notifications.js"></script>
+  <script src="/js/features/socket.js"></script>
+  <script src="/js/modals/project-form.js"></script>
+  <script src="/js/pages/projects.js"></script>
+</body>
+</html>

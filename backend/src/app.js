@@ -41,8 +41,9 @@ app.use('/api/admin', require('./routes/admin'));
 app.use('/api', notFoundApi);
 
 // ---------- Static Frontends (for local single-server dev) ----------
-app.use('/admin', express.static(path.join(config.FRONTEND_DIR, 'admin')));
-app.use(express.static(path.join(config.FRONTEND_DIR, 'web')));
+// Clean URLs: /projects -> projects.html, /admin/users -> admin/users.html (Vercel e vercel.json rewrites eta kore)
+app.use('/admin', express.static(path.join(config.FRONTEND_DIR, 'admin'), { extensions: ['html'] }));
+app.use(express.static(path.join(config.FRONTEND_DIR, 'web'), { extensions: ['html'] }));
 
 app.use(errorHandler);
 

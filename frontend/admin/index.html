@@ -2,38 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TaskFlow Admin Console</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-  <script>
-    // /admin (slash chhara) khulle relative file path bhenge jay, tai /admin/ e pathai
-    if (/\/admin$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Dashboard — TaskFlow Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/admin/assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/login.css" />
-  <link rel="stylesheet" href="css/layout.css" />
-  <link rel="stylesheet" href="css/cards.css" />
-  <link rel="stylesheet" href="css/tables.css" />
-  <link rel="stylesheet" href="css/modal.css" />
-  <link rel="stylesheet" href="css/responsive.css" />
+  <link rel="stylesheet" href="/admin/css/base.css" />
+  <link rel="stylesheet" href="/admin/css/login.css" />
+  <link rel="stylesheet" href="/admin/css/layout.css" />
+  <link rel="stylesheet" href="/admin/css/cards.css" />
+  <link rel="stylesheet" href="/admin/css/tables.css" />
+  <link rel="stylesheet" href="/admin/css/modal.css" />
+  <link rel="stylesheet" href="/admin/css/pager.css" />
+  <link rel="stylesheet" href="/admin/css/responsive.css" />
 </head>
 <body>
   <div id="root"></div>
   <div id="modalRoot"></div>
   <div id="toasts" class="toasts"></div>
-  <script src="config.js"></script>
-  <script src="js/core/state.js"></script>
-  <script src="js/core/utils.js"></script>
-  <script src="js/core/api.js"></script>
-  <script src="js/pages/login.js"></script>
-  <script src="js/pages/shell.js"></script>
-  <script src="js/pages/dashboard.js"></script>
-  <script src="js/pages/list-helpers.js"></script>
-  <script src="js/pages/users.js"></script>
-  <script src="js/pages/projects.js"></script>
-  <script src="js/main.js"></script>
+  <script src="/admin/config.js"></script>
+  <script src="/admin/js/core/state.js"></script>
+  <script src="/admin/js/core/utils.js"></script>
+  <script src="/admin/js/core/api.js"></script>
+  <script src="/admin/js/core/pager.js"></script>
+  <script src="/admin/js/layout.js"></script>
+  <script src="/admin/js/pages/dashboard.js"></script>
 </body>
 </html>

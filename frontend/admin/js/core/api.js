@@ -9,10 +9,15 @@ async function api(path, method = 'GET', body) {
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }
-
 function logout() {
   localStorage.removeItem('tf_admin_token');
   localStorage.removeItem('tf_admin_user');
   state.token = null; state.user = null;
-  render();
+  location.href = '/admin/login';
+}
+// Admin na hole login page e pathai
+function requireAdmin() {
+  if (state.token && state.user && state.user.role === 'admin') return true;
+  location.replace('/admin/login');
+  return false;
 }

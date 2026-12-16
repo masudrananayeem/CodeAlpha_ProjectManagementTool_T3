@@ -1,17 +1,22 @@
 const router = require('express').Router();
 const { Notification } = require('../models');
 const { auth } = require('../middleware/auth');
-const { asyncH, paramId } = require('../utils');
+const { asyncH, paramId, pageParams, pageMeta } = require('../utils');
 
 router.use(auth);
 
 router.get(
   '/',
   asyncH(async (req, res) => {
-    const [docs, unread] = await Promise.all([
-      Notification.find({ user_id: req.user.id }).sort({ created_at: -1 }).limit(50).lean(),
+    const pp = pageParams(req.query, 20);
+    const filter = { user_id: req.user.id };
+    if (req.query.filter === 'unread') filter.is_read = false;
+    const [total, unread] = await Promise.all([
+      Notification.countDocuments(filter),
       Notification.countDocuments({ user_id: req.user.id, is_read: false }),
     ]);
+    const { page, pages, limit, offset } = pageMeta(total, pp.page, pp.limit);
+    const docs = await Notification.find(filter).sort({ created_at: -1, _id: -1 }).skip(offset).limit(limit).lean();
     const notifications = docs.map((n) => ({
       id: String(n._id),
       user_id: String(n.user_id),
@@ -21,7 +26,7 @@ router.get(
       is_read: n.is_read ? 1 : 0,
       created_at: n.created_at,
     }));
-    res.json({ notifications, unread });
+    res.json({ notifications, unread, total, page, pages, limit });
   })
 );
 

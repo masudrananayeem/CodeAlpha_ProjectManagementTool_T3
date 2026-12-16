@@ -1,24 +1,36 @@
-// ---------- Projects Dashboard ----------
-function renderProjectCards() {
-  const g = $('#projGrid');
-  if (!g) return;
-  const { search, role } = state.projectFilter;
-  const list = state.projectsCache.filter((p) => {
-    const isOwn = String(p.owner_id) === String(state.user.id);
-    if (role === 'owned' && !isOwn) return false;
-    if (role === 'shared' && isOwn) return false;
-    if (search && !`${p.name} ${p.description || ''}`.toLowerCase().includes(search)) return false;
-    return true;
-  });
-  if (!list.length) {
-    g.innerHTML = `<div class="empty" style="grid-column:1/-1">${state.projectsCache.length ? 'No projects match your filter.' : 'No projects yet. Click <b>+ New Project</b> to create your first board.'}</div>`;
-    return;
+// projects.html - paginated project list (server-side search / filter / paging)
+if (requireLogin()) {
+  initLayout('projects');
+  const PAGE_SIZES = [12, 24, 48];
+  const q = { page: intParam('page', 1), limit: intParam('limit', 12), q: getParams().get('q') || '', role: getParams().get('role') || 'all' };
+  if (!PAGE_SIZES.includes(q.limit)) q.limit = 12;
+  if (!['all', 'owned', 'shared'].includes(q.role)) q.role = 'all';
+  let seq = 0;
+
+  const firstName = (state.user.name || 'there').split(' ')[0];
+  $('#welcomeName').textContent = 'Welcome back, ' + firstName;
+  $('#newProject').onclick = () => projectModal();
+  $('#projSearch').value = q.q;
+  $$('#projTabs .proj-tab').forEach((b) => b.classList.toggle('active', b.dataset.role === q.role));
+
+  const icon = (path, cls) => `<span class="kpi-icon ${cls}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${path}</svg></span>`;
+  async function loadSummary() {
+    try {
+      const s = await api('/projects/summary');
+      const rate = s.tasks ? Math.round((s.done / s.tasks) * 100) : 0;
+      $('#kpiStrip').innerHTML = `
+        <div class="kpi-card">${icon('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>', 'indigo')}<div class="kpi-info"><span>Active Projects</span><b>${s.projects}</b></div></div>
+        <div class="kpi-card">${icon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', 'amber')}<div class="kpi-info"><span>My Open Tasks</span><b>${s.my_open_tasks}</b></div></div>
+        <div class="kpi-card">${icon('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', 'emerald')}<div class="kpi-info"><span>Completed Tasks</span><b>${s.done} / ${s.tasks}</b></div></div>
+        <div class="kpi-card">${icon('<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>', 'sky')}<div class="kpi-info"><span>Completion Rate</span><b>${rate}%</b></div></div>`;
+    } catch (e) { /* KPI fail hole list tao dekhabe */ }
   }
-  g.innerHTML = list.map((p) => {
+
+  function card(p) {
     const pct = p.task_count ? Math.round((p.done_count / p.task_count) * 100) : 0;
     const isOwn = String(p.owner_id) === String(state.user.id);
     const col = p.color || '#6366f1';
-    return `<div class="project-card" style="--proj-color:${esc(col)}" data-id="${esc(p.id)}">
+    return `<a class="project-card" href="/project?id=${esc(p.id)}" style="--proj-color:${esc(col)}">
       <div>
         <div class="project-card-top">
           <div class="project-title-wrap">
@@ -33,73 +45,47 @@ function renderProjectCards() {
         <div class="progress"><div style="width:${pct}%"></div></div>
         <div class="meta"><span>${p.done_count}/${p.task_count} tasks (${pct}%)</span><span>${p.member_count} member${p.member_count > 1 ? 's' : ''}</span></div>
       </div>
-    </div>`;
-  }).join('');
-  g.querySelectorAll('.project-card').forEach((c) => (c.onclick = () => (location.hash = '#/project/' + c.dataset.id)));
-}
+    </a>`;
+  }
 
-async function renderProjects() {
-  state.projectFilter = { search: '', role: 'all' };
-  const firstName = (state.user.name || 'there').split(' ')[0];
-  app.innerHTML = `
-    <div class="container">
-      <div class="hero-banner">
-        <div>
-          <h2>Welcome back, ${esc(firstName)}</h2>
-          <p>Organize team boards, track milestones, and ship faster in real time.</p>
-        </div>
-        <button class="btn" id="newProject">+ New Project</button>
-      </div>
-      <div id="kpiStrip" class="kpi-grid"></div>
-      <div class="proj-toolbar">
-        <input id="projSearch" placeholder="Search projects..." />
-        <div class="proj-tabs" id="projTabs">
-          <button class="proj-tab active" data-role="all">All</button>
-          <button class="proj-tab" data-role="owned">Owned by me</button>
-          <button class="proj-tab" data-role="shared">Shared with me</button>
-        </div>
-      </div>
-      <div id="projGrid" class="grid"><div class="empty" style="grid-column:1/-1">Loading projects...</div></div>
-    </div>`;
-  $('#newProject').onclick = () => projectModal();
-  $('#projSearch').oninput = (e) => { state.projectFilter.search = e.target.value.toLowerCase(); renderProjectCards(); };
-  $('#projTabs').querySelectorAll('.proj-tab').forEach((btn) => {
+  async function load() {
+    const my = ++seq;
+    const grid = $('#projGrid');
+    grid.classList.add('loading');
+    try {
+      const d = await api('/projects' + qs({ page: q.page, limit: q.limit, q: q.q, role: q.role === 'all' ? '' : q.role }));
+      if (my !== seq) return;
+      grid.classList.remove('loading');
+      if (d.page !== q.page) { q.page = d.page; setParams({ page: q.page > 1 ? q.page : '' }, false); }
+      if (!d.projects.length) {
+        const filtered = q.q || q.role !== 'all';
+        grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${filtered ? 'No projects match your search or filter.' : 'No projects yet. Click <b>+ New Project</b> to create your first board.'}</div>`;
+      } else grid.innerHTML = d.projects.map(card).join('');
+      renderPager($('#projPager'), d, { noun: 'projects', limits: PAGE_SIZES, onPage: (n) => go({ page: n }, true), onLimit: (n) => go({ limit: n, page: 1 }) });
+    } catch (e) { if (my === seq) { grid.classList.remove('loading'); grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`; } }
+  }
+
+  function go(patch, scroll) {
+    Object.assign(q, patch);
+    setParams({ page: q.page > 1 ? q.page : '', limit: q.limit !== 12 ? q.limit : '', q: q.q, role: q.role === 'all' ? '' : q.role });
+    load();
+    if (scroll) $('#projToolbar').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('#projSearch').oninput = debounce((e) => go({ q: e.target.value.trim(), page: 1 }), 300);
+  $$('#projTabs .proj-tab').forEach((btn) => {
     btn.onclick = () => {
-      state.projectFilter.role = btn.dataset.role;
-      $('#projTabs').querySelectorAll('.proj-tab').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      renderProjectCards();
+      $$('#projTabs .proj-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      go({ role: btn.dataset.role, page: 1 });
     };
   });
+  window.addEventListener('popstate', () => {
+    q.page = intParam('page', 1); q.limit = intParam('limit', 12); q.q = getParams().get('q') || ''; q.role = getParams().get('role') || 'all';
+    $('#projSearch').value = q.q;
+    $$('#projTabs .proj-tab').forEach((b) => b.classList.toggle('active', b.dataset.role === q.role));
+    load();
+  });
 
-  const seq = state.seq;
-  try {
-    const [{ projects }, { tasks: myTasks }] = await Promise.all([api('/projects'), api('/tasks/mine/list')]);
-    if (seq !== state.seq || !$('#projGrid')) return;
-    state.projectsCache = projects;
-
-    const totalTasks = projects.reduce((acc, p) => acc + p.task_count, 0);
-    const doneTasks = projects.reduce((acc, p) => acc + p.done_count, 0);
-    const myOpen = myTasks.filter((t) => t.status !== 'done').length;
-    const rate = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0;
-
-    $('#kpiStrip').innerHTML = `
-      <div class="kpi-card">
-        <span class="kpi-icon indigo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
-        <div class="kpi-info"><span>Active Projects</span><b>${projects.length}</b></div>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-icon amber"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-        <div class="kpi-info"><span>My Open Tasks</span><b>${myOpen}</b></div>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-icon emerald"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span>
-        <div class="kpi-info"><span>Completed Tasks</span><b>${doneTasks} / ${totalTasks}</b></div>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-icon sky"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span>
-        <div class="kpi-info"><span>Completion Rate</span><b>${rate}%</b></div>
-      </div>`;
-    renderProjectCards();
-  } catch (e) { toast(e.message, true); }
+  loadSummary();
+  load();
 }

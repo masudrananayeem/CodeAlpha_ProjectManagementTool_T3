@@ -1,7 +1,77 @@
+/* =====================================================================
+   Admin responsive rules
+   ===================================================================== */
+body.nav-open { overflow:hidden; }
+
+@media (max-width:1100px) {
+  .main { padding:24px 22px; }
+}
+
+/* Tablet & phone: sidebar becomes a slide-in drawer */
 @media (max-width:860px) {
   .layout { flex-direction:column; }
-  .side { width:100%; height:auto; position:static; flex-direction:row; flex-wrap:wrap; align-items:center; }
-  .side .spacer { display:none; }
-  .main { padding:18px 14px; }
+  .mobile-bar {
+    display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:40; height:54px; padding:0 12px;
+    background:var(--side); color:#fff; border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .menu-toggle { background:none; border:0; color:#fff; width:40px; height:40px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; }
+  .menu-toggle:hover { background:rgba(255,255,255,.1); }
+  .side {
+    position:fixed; top:0; left:0; bottom:0; height:100%; width:270px; max-width:84vw; z-index:60;
+    transform:translateX(-100%); transition:transform .22s ease; overflow-y:auto; flex-direction:column; flex-wrap:nowrap;
+  }
+  .side.open { transform:none; box-shadow:12px 0 40px rgba(0,0,0,.4); }
+  .side .spacer { display:block; min-height:12px; }
+  .backdrop { position:fixed; inset:0; background:rgba(2,6,23,.55); z-index:50; opacity:0; pointer-events:none; transition:opacity .2s; }
+  .backdrop.show { display:block; opacity:1; pointer-events:auto; }
+  .main { padding:18px 14px 28px; }
+  .main h2 { font-size:21px; }
   .two { grid-template-columns:1fr; }
 }
+
+@media (max-width:720px) {
+  .stats { grid-template-columns:1fr 1fr; gap:10px; }
+  .stat { padding:14px; gap:10px; }
+  .stat b { font-size:20px; }
+  .panel { padding:16px; }
+  .bar-row .lbl { width:72px; }
+  .bar-row .val { width:auto; min-width:56px; }
+
+  .toolbar { flex-direction:column; align-items:stretch; }
+  .toolbar input, .toolbar select { max-width:none; width:100%; }
+  .main-head .btn { width:100%; }
+
+  /* Tables turn into stacked cards */
+  .table-wrap { background:transparent; border:0; box-shadow:none; overflow:visible; }
+  .responsive-table, .responsive-table tbody { display:block; width:100%; }
+  .responsive-table thead { display:none; }
+  .responsive-table tr {
+    display:block; background:var(--card); border:1px solid var(--border); border-radius:12px;
+    padding:6px 14px; margin-bottom:10px; box-shadow:var(--shadow-sm);
+  }
+  .responsive-table tr.empty-row { padding:0; }
+  .responsive-table td {
+    display:flex; justify-content:space-between; align-items:center; gap:14px; text-align:right;
+    padding:9px 0; border-bottom:1px dashed var(--border); white-space:normal; overflow-wrap:anywhere;
+  }
+  .responsive-table td:last-child { border-bottom:0; }
+  .responsive-table td::before {
+    content:attr(data-label); color:var(--muted); font-size:11.5px; font-weight:600; text-transform:uppercase;
+    letter-spacing:.04em; text-align:left; flex-shrink:0;
+  }
+  .responsive-table td.empty { display:block; text-align:center; }
+  .responsive-table td.empty::before { content:none; }
+  .responsive-table tr:hover td { background:transparent; }
+  td .actions { justify-content:flex-end; }
+  td .progress { width:60px; }
+
+  .overlay { padding:0; align-items:stretch; }
+  .modal { max-width:none; border-radius:0; max-height:none; min-height:100%; }
+  .toasts { left:12px; right:12px; bottom:12px; }
+  .login { padding:26px 20px; }
+  .pager { justify-content:center; text-align:center; }
+  .pager-info { width:100%; }
+  .pg-txt { display:none; }
+  .pg-btn { min-width:38px; height:38px; }
+}
+@media (max-width:380px) { .stats { grid-template-columns:1fr; } }

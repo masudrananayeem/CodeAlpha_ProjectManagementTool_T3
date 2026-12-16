@@ -36,6 +36,7 @@ async function openTask(id, silent) {
   try { data = await api('/tasks/' + id); } catch (e) { if (!silent) toast(e.message, true); return; }
   const { task, comments, subtasks = [] } = data;
   state.openTaskId = id;
+  if (!silent && getParams().get('task') !== String(id)) setParams({ task: id }, false);
   const col = COLUMNS.find((c) => c.key === task.status);
   const tags = (task.tags || '').split(',').map((s) => s.trim()).filter(Boolean);
   const doneSubs = subtasks.filter((s) => s.is_done).length;
@@ -55,6 +56,9 @@ async function openTask(id, silent) {
           <div><b>Due Date:</b> ${esc(task.due_date || 'None')}</div>
           <div><b>Created by:</b> ${esc(task.creator_name)}</div>
         </div>
+        <label class="move-row">Move to
+          <select id="moveStatus">${COLUMNS.map((c) => `<option value="${c.key}" ${c.key === task.status ? 'selected' : ''}>${c.label}</option>`).join('')}</select>
+        </label>
 
         <div class="checklist-box">
           <div class="checklist-head">
@@ -128,6 +132,15 @@ async function openTask(id, silent) {
     } catch (e) { toast(e.message, true); }
   };
 
+  $('#moveStatus').onchange = async (e) => {
+    try {
+      await api('/tasks/' + id, 'PUT', { status: e.target.value });
+      await refreshProject(true);
+      updateMyTasksCount();
+      openTask(id, true);
+      toast('Task moved');
+    } catch (err) { toast(err.message, true); }
+  };
   $('#closeTask').onclick = closeModal;
   $('#editTask').onclick = () => taskModal(task);
   $('#delTask').onclick = async () => {

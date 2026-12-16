@@ -19,6 +19,9 @@ Built for **CodeAlpha Full Stack Development Internship — Task 3**.
 - **Bonus — notifications:** bell with unread badge + toast popups
 - **Bonus — real-time (WebSockets):** board, comments, notifications and online presence update live
 - **Admin panel:** dashboard & analytics, manage users (role, suspend/activate, reset password, delete), manage projects
+- **Multi-page apps:** every screen is its own page with its own URL (`/projects`, `/my-tasks`, `/project?id=...`, `/admin/users` ...)
+- **Server-side pagination** on projects, my tasks, notifications and all admin lists (page, page size, search, filters, URL state)
+- **Responsive:** phone / tablet / desktop (hamburger menu, swipeable board, table -> card layout, admin drawer)
 - **Security:** helmet, rate-limited login/register, input validation, JWT re-checked against the database on every request (suspended/deleted users lose access instantly and their sockets are closed), strict CORS in production
 
 ## Project structure
@@ -31,16 +34,16 @@ CodeAlpha_ProjectManagementTool/
 │   ├── tests/test.js        65 end-to-end checks (needs a MongoDB)
 │   └── .env.example
 ├── frontend/                → deploy to Vercel (root directory: frontend)
-│   ├── web/                 user app (served at /)
-│   │   ├── index.html, config.js, assets/, vendor/
-│   │   ├── css/             base, navbar, forms, auth, dashboard, board, my-tasks, modals, toasts, responsive
-│   │   └── js/              core/ (state, theme, utils, api, modal) · features/ (auth, socket, notifications,
-│   │                        profile, topbar) · pages/ (projects, my-tasks, board) · modals/ (task-form,
-│   │                        task-detail, members) · router.js
-│   ├── admin/               admin panel (served at /admin)
-│   │   ├── index.html, config.js, assets/
-│   │   ├── css/             base, login, layout, cards, tables, modal, responsive
-│   │   └── js/              core/ (state, utils, api) · pages/ (login, shell, dashboard, users, projects) · main.js
+│   ├── web/                 user app (served at /)  - login, register, projects, project, my-tasks, notifications, account (.html)
+│   │   ├── config.js, assets/, vendor/
+│   │   ├── css/             base, navbar, forms, auth, dashboard, board, my-tasks, modals, toasts, pager, responsive
+│   │   └── js/              core/ (state, theme, utils, api, auth, modal, pager) · features/ (layout, socket,
+│   │                        notifications) · pages/ (auth, projects, my-tasks, board, notifications, account) ·
+│   │                        modals/ (project-form, task-form, task-detail, members)
+│   ├── admin/               admin panel (served at /admin) - index (dashboard), login, users, projects, project (.html)
+│   │   ├── config.js, assets/
+│   │   ├── css/             base, login, layout, cards, tables, modal, pager, responsive
+│   │   └── js/              core/ (state, utils, api, pager) · layout.js · pages/ (login, dashboard, users, projects, project)
 │   ├── vercel.json
 │   └── README.md            frontend structure notes
 ├── render.yaml              optional Render Blueprint
@@ -62,6 +65,7 @@ npm start
 
 - Web app: http://localhost:3000
 - Admin panel: http://localhost:3000/admin  (local default: `admin@taskflow.local` / `Admin@123`)
+- Pages: `/login`, `/register`, `/projects`, `/project?id=...`, `/my-tasks`, `/notifications`, `/account` · admin: `/admin/`, `/admin/users`, `/admin/projects`, `/admin/project?id=...`
 
 Locally the backend serves both frontends, so nothing else is needed.
 
@@ -134,6 +138,13 @@ Do the steps in this order. Push the whole repository to GitHub first.
 
 Back on Render, set `CORS_ORIGIN` to your Vercel URL (comma-separate if you have several, no path), e.g.
 `https://taskflow-app.vercel.app` and redeploy. Now open the Vercel site, register a user, and log in to `/admin` with your admin account.
+
+### Pagination API (for reference)
+
+List endpoints take `?page=1&limit=20` (limit max 100) and return `{ ..., total, page, pages, limit }`; a page past the end
+returns the last page. `GET /projects` (`q`, `role=owned|shared`), `GET /tasks/mine/list` (`q`, `status=open|all|todo|...`, `priority`),
+`GET /notifications` (`filter=unread`), `GET /admin/users` (`q`, `role`, `status=active|suspended`), `GET /admin/projects` (`q`),
+`GET /admin/projects/:id` (paginates the tasks). Small helpers: `GET /projects/summary`, `GET /tasks/mine/count`.
 
 ### Good to know
 

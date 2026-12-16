@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { User, Project, Task, ActivityLog } = require('../models');
 const { auth } = require('../middleware/auth');
-const { ApiError, asyncH, isDate, isHexColor, toId, paramId, textField, normalizeTags, publicUser } = require('../utils');
+const { ApiError, asyncH, isDate, isHexColor, toId, paramId, textField, normalizeTags, publicUser, pageParams, pageMeta, pickEnum, escapeRegex } = require('../utils');
 const { isMember, isOwner, memberIds, getTask, getProjectTasks, logActivity, deleteProjectCascade } = require('../services');
 const rt = require('../realtime');
 const { STATUSES, PRIORITIES } = require('../config');
@@ -23,9 +23,23 @@ const serializeProject = (p, extra = {}) => ({
 router.get(
   '/',
   asyncH(async (req, res) => {
-    const projects = await Project.find({ 'members.user_id': req.user.id })
+    const pp = pageParams(req.query, 12);
+    const uid = req.user.id;
+    const role = pickEnum(req.query.role, ['owned', 'shared'], 'all');
+    const q = escapeRegex(req.query.q);
+
+    const filter = { 'members.user_id': uid };
+    if (role === 'owned') filter.owner_id = uid;
+    if (role === 'shared') filter.owner_id = { $ne: uid };
+    if (q) filter.$or = [{ name: { $regex: q, $options: 'i' } }, { description: { $regex: q, $options: 'i' } }];
+
+    const total = await Project.countDocuments(filter);
+    const { page, pages, limit, offset } = pageMeta(total, pp.page, pp.limit);
+    const projects = await Project.find(filter)
       .populate('owner_id', 'name')
-      .sort({ created_at: -1 })
+      .sort({ created_at: -1, _id: -1 })
+      .skip(offset)
+      .limit(limit)
       .lean();
 
     const pids = projects.map((p) => p._id);
@@ -49,7 +63,31 @@ router.get(
         member_count: (p.members || []).length,
       });
     });
-    res.json({ projects: rows });
+    res.json({ projects: rows, total, page, pages, limit });
+  })
+);
+
+// Dashboard KPI gulo (pagination er karone ar sob project client e thake na)
+router.get(
+  '/summary',
+  asyncH(async (req, res) => {
+    const uid = req.user.id;
+    const mine = await Project.find({ 'members.user_id': uid }).select('owner_id').lean();
+    const pids = mine.map((p) => p._id);
+    const owned = mine.filter((p) => String(p.owner_id) === String(uid)).length;
+    const agg = await Task.aggregate([
+      { $match: { project_id: { $in: pids } } },
+      { $group: { _id: null, tasks: { $sum: 1 }, done: { $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] } } } },
+    ]);
+    const open = await Task.countDocuments({ assignee_id: uid, status: { $ne: 'done' } });
+    res.json({
+      projects: mine.length,
+      owned,
+      shared: mine.length - owned,
+      tasks: agg.length ? agg[0].tasks : 0,
+      done: agg.length ? agg[0].done : 0,
+      my_open_tasks: open,
+    });
   })
 );
 
