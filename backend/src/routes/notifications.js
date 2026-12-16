@@ -1,31 +1,53 @@
 const router = require('express').Router();
-const db = require('../db');
+const { Notification } = require('../models');
 const { auth } = require('../middleware/auth');
-const { paramId } = require('../utils');
+const { asyncH, paramId } = require('../utils');
 
 router.use(auth);
 
-router.get('/', (req, res) => {
-  const notifications = db
-    .prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 50')
-    .all(req.user.id);
-  const unread = db.prepare('SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND is_read = 0').get(req.user.id).c;
-  res.json({ notifications, unread });
-});
+router.get(
+  '/',
+  asyncH(async (req, res) => {
+    const [docs, unread] = await Promise.all([
+      Notification.find({ user_id: req.user.id }).sort({ created_at: -1 }).limit(50).lean(),
+      Notification.countDocuments({ user_id: req.user.id, is_read: false }),
+    ]);
+    const notifications = docs.map((n) => ({
+      id: String(n._id),
+      user_id: String(n.user_id),
+      message: n.message,
+      project_id: n.project_id ? String(n.project_id) : null,
+      task_id: n.task_id ? String(n.task_id) : null,
+      is_read: n.is_read ? 1 : 0,
+      created_at: n.created_at,
+    }));
+    res.json({ notifications, unread });
+  })
+);
 
-router.post('/read', (req, res) => {
-  db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(req.user.id);
-  res.json({ ok: true });
-});
+router.post(
+  '/read',
+  asyncH(async (req, res) => {
+    await Notification.updateMany({ user_id: req.user.id, is_read: false }, { $set: { is_read: true } });
+    res.json({ ok: true });
+  })
+);
 
-router.post('/:id/read', (req, res) => {
-  db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?').run(paramId(req.params.id, 'Notification'), req.user.id);
-  res.json({ ok: true });
-});
+router.post(
+  '/:id/read',
+  asyncH(async (req, res) => {
+    const nid = paramId(req.params.id, 'Notification');
+    await Notification.updateOne({ _id: nid, user_id: req.user.id }, { $set: { is_read: true } });
+    res.json({ ok: true });
+  })
+);
 
-router.delete('/', (req, res) => {
-  db.prepare('DELETE FROM notifications WHERE user_id = ?').run(req.user.id);
-  res.json({ ok: true });
-});
+router.delete(
+  '/',
+  asyncH(async (req, res) => {
+    await Notification.deleteMany({ user_id: req.user.id });
+    res.json({ ok: true });
+  })
+);
 
 module.exports = router;

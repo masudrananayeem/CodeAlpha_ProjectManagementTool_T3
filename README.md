@@ -1,74 +1,66 @@
-# CodeAlpha_ProjectManagementTool — TaskFlow (v3.0)
+# CodeAlpha_ProjectManagementTool — TaskFlow (v4.0 Cloud Edition)
 
-**TaskFlow** is a full-stack, real-time collaborative project management platform inspired by Trello and Asana, built for the **CodeAlpha Full Stack Development Internship (Task 3)**.
+**TaskFlow** is a full-stack, real-time collaborative project management platform built with **Node.js, Express, MongoDB (Mongoose), and Socket.io**, ready for live deployment on **MongoDB Atlas + Render + Vercel**.
 
-## What's New & Improved (A-to-Z Upgrade)
+## Key Features
+- **Modern User Workspace:** Personalized hero dashboard, KPI cards with icon badges, project search & role filters (All / Owned / Shared), custom project theme colors, and persistent Light/Dark mode.
+- **Real-Time Kanban Board:** Drag-and-drop columns (To Do, In Progress, Review, Done), priority badges, labels/tags, subtasks/checklists, live team online presence, and project activity feed.
+- **Cross-Project My Tasks View:** Track all tasks assigned to you across every project.
+- **Enhanced Admin Console:** Dark mode toggle, system KPI cards, workflow & priority analytics with percentages, user management (role, suspend, reset password, delete), and project oversight.
+- **Cloud-Ready Stack:** 100% pure JavaScript dependencies (zero C++ build tools), MongoDB Atlas persistence, `render.yaml` Blueprint, and `frontend/vercel.json` routing.
 
-- **Modern UI & Dark Mode:** Crisp Inter typography, KPI summary dashboard, custom project theme color swatches, and persistent Light/Dark theme toggle.
-- **My Tasks Cross-Project View:** Dedicated view (`/my-tasks`) listing every task assigned to you across all workspace projects, sorted by due date and completion status.
-- **Task Subtasks / Checklists:** Break down tasks into interactive checklist items with live progress badges (`☑ 2/4`) on Kanban cards.
-- **Labels / Tags & Board Filtering:** Tag tasks (`#frontend`, `#bug`, `#v2`) and filter boards in real time by keyword, priority, or assignee.
-- **Live Team Presence & Activity Feed:** See green online indicators on active project members' avatars and a real-time audit log of project events.
-- **Account & Profile Management:** Built-in profile modal to update display name or change password, plus a "Leave Project" workflow for non-owner members.
-- **Enhanced Admin Console:** Priority distribution analytics alongside workflow status bars, user suspension/role controls, password resets, and project inspection.
-- **Clean, Professional English Messages & Codebase:** Standardized API error messages, logs, and UI labels throughout the stack.
+---
 
-## Project Structure
+## Local Development
 
-```
-CodeAlpha_ProjectManagementTool/
-├── backend/                 # Node.js + Express REST API, SQLite (WAL), Socket.io
-│   ├── src/
-│   │   ├── server.js        # HTTP + WebSocket entry point with graceful shutdown
-│   │   ├── app.js           # Express middleware, Helmet, CORS, static hosting
-│   │   ├── config.js        # Environment variable loader & validation
-│   │   ├── db.js            # SQLite schema, indexes, automatic migrations & admin seed
-│   │   ├── realtime.js      # Socket.io room management, live presence & notifications
-│   │   ├── services.js      # Shared DB queries & project activity logger
-│   │   ├── utils.js         # Input validation, tag normalization, ApiError
-│   │   ├── middleware/      # JWT authentication, admin guard, JSON error handler
-│   │   └── routes/          # auth, projects, tasks (+subtasks), comments, notifications, admin
-│   ├── tests/test.js        # 90+ automated end-to-end tests
-│   ├── .env.example
-│   └── package.json
-└── frontend/
-    ├── web/                 # Main workspace app (Projects, Kanban Board, My Tasks, Profile)
-    └── admin/               # Administrator console (Analytics, User & Project Management)
-```
+1. Set up a free MongoDB database (local MongoDB or MongoDB Atlas).
+2. Configure environment variables:
+   ```bash
+   cd backend
+   cp .env.example .env
+   # Edit .env and paste your MONGODB_URI
+   npm install
+   npm start
+   ```
+3. Open:
+   - **Web App:** `http://localhost:3000`
+   - **Admin Console:** `http://localhost:3000/admin` (`admin@taskflow.local` / `Admin@123`)
 
-## Quick Start
+---
 
-**Requirement:** Node.js 22.5+ (uses built-in `node:sqlite` — no C++ build tools or Visual Studio required).
+## Live Deployment Guide (MongoDB Atlas + Render + Vercel)
 
-```bash
-cd backend
-npm install
-cp .env.example .env      # optional: customize PORT, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
-npm start
-```
+### Step 1: Database on MongoDB Atlas (Free)
+1. Go to [MongoDB Atlas](https://www.mongodb.com/atlas) and create a free **M0 Cluster**.
+2. Create a Database User (username & password).
+3. In **Network Access**, click **Add IP Address** -> **Allow Access from Anywhere (`0.0.0.0/0`)**.
+4. Click **Connect** -> **Drivers** and copy your connection string:
+   ```
+   mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/taskflow?retryWrites=true&w=majority
+   ```
 
-Or directly from the repository root:
+### Step 2: Backend on Render (Free)
+1. Push this repository to GitHub.
+2. Go to [Render](https://render.com) -> **New +** -> **Web Service** -> connect your GitHub repo.
+3. Configure:
+   - **Root Directory:** `backend`
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+4. Add Environment Variables:
+   - `NODE_ENV` = `production`
+   - `MONGODB_URI` = *(your MongoDB Atlas URI from Step 1)*
+   - `JWT_SECRET` = *(any long random string)*
+   - `ADMIN_EMAIL` = `admin@taskflow.local`
+   - `ADMIN_PASSWORD` = `Admin@123`
+   - `CORS_ORIGIN` = *(leave empty first, then paste your Vercel URL after Step 3)*
+5. Deploy and copy your Render URL (e.g. `https://taskflow-backend.onrender.com`).
 
-```bash
-npm install
-npm start
-```
-
-- **Workspace Web App:** `http://localhost:3000`
-- **Admin Console:** `http://localhost:3000/admin`
-
-### Default Administrator Credentials
-
-```
-Email:    admin@taskflow.local
-Password: Admin@123
-```
-
-## Running Tests
-
-```bash
-cd backend
-npm test
-```
-
-Runs the full automated end-to-end test suite covering authentication, project colors, Kanban drag-and-drop reordering, tags, subtasks/checklists, live presence, activity logs, notifications, and admin controls.
+### Step 3: Frontend on Vercel (Free)
+1. Open `frontend/web/config.js` and `frontend/admin/config.js` and set your Render URL:
+   ```js
+   window.TASKFLOW_API = 'https://taskflow-backend.onrender.com';
+   ```
+2. Commit and push to GitHub.
+3. Go to [Vercel](https://vercel.com) -> **Add New Project** -> import your GitHub repo.
+4. Set **Root Directory** to `frontend` and click **Deploy**. (`frontend/vercel.json` automatically routes `/` to the Web App and `/admin` to the Admin Console.)
+5. Copy your Vercel URL (e.g. `https://taskflow-app.vercel.app`) and paste it into Render's `CORS_ORIGIN` environment variable.

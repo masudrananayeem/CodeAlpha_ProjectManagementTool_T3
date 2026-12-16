@@ -1,30 +1,38 @@
 const jwt = require('jsonwebtoken');
-const db = require('../db');
 const config = require('../config');
-const { ApiError } = require('../utils');
+const { User } = require('../models');
+const { ApiError, asyncH } = require('../utils');
 
-const signToken = (user) => jwt.sign({ id: user.id }, config.JWT_SECRET, { expiresIn: config.JWT_EXPIRES });
+const signToken = (user) =>
+  jwt.sign({ id: String(user._id || user.id) }, config.JWT_SECRET, { expiresIn: config.JWT_EXPIRES });
 
-function userFromToken(token) {
+async function userFromToken(token) {
   let payload;
   try {
     payload = jwt.verify(token, config.JWT_SECRET);
   } catch (e) {
     throw new ApiError(401, 'Invalid or expired session token');
   }
-  const user = db.prepare('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?').get(payload.id);
+  const user = await User.findById(payload.id).select('name email role is_active created_at').lean();
   if (!user) throw new ApiError(401, 'User account not found');
   if (!user.is_active) throw new ApiError(401, 'Your account has been suspended');
-  return user;
+  return {
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    is_active: user.is_active ? 1 : 0,
+    created_at: user.created_at,
+  };
 }
 
-function auth(req, res, next) {
+const auth = asyncH(async (req, res, next) => {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) throw new ApiError(401, 'Authentication required');
-  req.user = userFromToken(token);
+  req.user = await userFromToken(token);
   next();
-}
+});
 
 function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== 'admin') throw new ApiError(403, 'Administrator privileges required');

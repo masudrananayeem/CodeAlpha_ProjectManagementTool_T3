@@ -1,3 +1,5 @@
+const mongoose = require('mongoose');
+
 class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -5,13 +7,16 @@ class ApiError extends Error {
   }
 }
 
+const asyncH = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
 const isStr = (v) => typeof v === 'string';
 const isDate = (v) => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v));
 const isHexColor = (v) => isStr(v) && /^#[0-9a-fA-F]{6}$/.test(v.trim());
 
 const toId = (v) => {
-  const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  if (!v) return null;
+  const s = String(v).trim();
+  return mongoose.Types.ObjectId.isValid(s) && String(new mongoose.Types.ObjectId(s)) === s ? s : null;
 };
 
 const paramId = (v, what = 'Item') => {
@@ -46,10 +51,11 @@ function normalizeTags(raw) {
 }
 
 const publicUser = (u) => ({
-  id: u.id,
+  id: String(u._id || u.id),
   name: u.name,
   email: u.email,
   role: u.role,
+  is_active: u.is_active === false ? 0 : 1,
   created_at: u.created_at,
 });
 
@@ -59,10 +65,11 @@ const pageParams = (q, defLimit = 20) => {
   return { limit, page, offset: (page - 1) * limit };
 };
 
-const likeTerm = (q) => `%${String(q || '').trim().replace(/[%_\\]/g, (c) => '\\' + c)}%`;
+const escapeRegex = (q) => String(q || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 module.exports = {
   ApiError,
+  asyncH,
   isStr,
   isDate,
   isHexColor,
@@ -72,5 +79,5 @@ module.exports = {
   normalizeTags,
   publicUser,
   pageParams,
-  likeTerm,
+  escapeRegex,
 };

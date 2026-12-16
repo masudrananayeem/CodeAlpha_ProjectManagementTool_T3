@@ -1,4 +1,4 @@
-/* TaskFlow - Collaborative Project Management (Vanilla JS) */
+/* TaskFlow - Collaborative Project Management (Vanilla JS, MongoDB-ready) */
 const API = (window.TASKFLOW_API || '') + '/api';
 const COLUMNS = [
   { key: 'todo', label: 'To Do', color: '#64748b' },
@@ -13,6 +13,8 @@ const state = {
   user: (() => { try { return JSON.parse(localStorage.getItem('tf_user') || 'null'); } catch { return null; } })(),
   theme: localStorage.getItem('tf_theme') || 'light',
   socket: null,
+  projectsCache: [],
+  projectFilter: { search: '', role: 'all' },
   project: null, // { project, members, tasks, activity }
   onlineUserIds: [],
   filters: { search: '', priority: '', assignee: '' },
@@ -49,7 +51,7 @@ function esc(s) {
 const initials = (name) => String(name || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 function fmtDate(s) {
   if (!s) return '';
-  const d = new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z');
+  const d = new Date(typeof s === 'string' && !s.includes('T') ? s.replace(' ', 'T') + 'Z' : s);
   return isNaN(d) ? s : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
 function toast(msg, isErr) {
@@ -100,7 +102,7 @@ function renderAuth(mode) {
           </span>
           <span>TaskFlow</span>
         </div>
-        <p class="sub">${isLogin ? 'Sign in to your workspace to manage projects' : 'Create a new account to start collaborating'}</p>
+        <p class="sub">${isLogin ? 'Welcome back! Sign in to manage your projects and team boards.' : 'Create your free workspace account to start collaborating.'}</p>
         <form id="authForm">
           ${isLogin ? '' : '<label>Full Name</label><input name="name" placeholder="Jane Doe" required />'}
           <label>Email Address</label><input name="email" type="email" placeholder="you@company.com" required />
@@ -142,9 +144,9 @@ function connectSocket() {
     toast(n.message);
   });
 
-  const isMine = (p) => p && p.by === state.user.id;
-  const cur = () => (state.project ? state.project.project.id : null);
-  const hasTask = (id) => !!state.project && state.project.tasks.some((t) => t.id === id);
+  const isMine = (p) => p && String(p.by) === String(state.user.id);
+  const cur = () => (state.project ? String(state.project.project.id) : null);
+  const hasTask = (id) => !!state.project && state.project.tasks.some((t) => String(t.id) === String(id));
 
   const pushActivity = (act) => {
     if (!act || !state.project) return;
@@ -153,61 +155,61 @@ function connectSocket() {
   };
 
   s.on('presence:update', (p) => {
-    if (state.project && p.projectId === cur()) {
-      state.onlineUserIds = p.onlineUserIds || [];
+    if (state.project && String(p.projectId) === cur()) {
+      state.onlineUserIds = (p.onlineUserIds || []).map(String);
       renderHead();
     }
   });
   s.on('task:created', (p) => {
-    if (!state.project || p.task.project_id !== cur()) return;
+    if (!state.project || String(p.task.project_id) !== cur()) return;
     if (!hasTask(p.task.id)) state.project.tasks.push(p.task);
     pushActivity(p.activity);
     renderBoard();
     updateMyTasksCount();
   });
   s.on('task:updated', (p) => {
-    if (!state.project || p.task.project_id !== cur()) return;
-    const i = state.project.tasks.findIndex((t) => t.id === p.task.id);
+    if (!state.project || String(p.task.project_id) !== cur()) return;
+    const i = state.project.tasks.findIndex((t) => String(t.id) === String(p.task.id));
     if (i >= 0) state.project.tasks[i] = p.task; else state.project.tasks.push(p.task);
     pushActivity(p.activity);
     if (!isMine(p)) refreshProject(true); else renderBoard();
     updateMyTasksCount();
-    if (state.openTaskId === p.task.id && !isMine(p) && $('#commentList')) openTask(p.task.id, true);
+    if (String(state.openTaskId) === String(p.task.id) && !isMine(p) && $('#commentList')) openTask(p.task.id, true);
   });
   s.on('task:deleted', (p) => {
     if (!hasTask(p.taskId)) return;
-    state.project.tasks = state.project.tasks.filter((t) => t.id !== p.taskId);
+    state.project.tasks = state.project.tasks.filter((t) => String(t.id) !== String(p.taskId));
     pushActivity(p.activity);
-    if (state.openTaskId === p.taskId) { closeModal(); if (!isMine(p)) toast('This task was deleted'); }
+    if (String(state.openTaskId) === String(p.taskId)) { closeModal(); if (!isMine(p)) toast('This task was deleted'); }
     renderBoard();
     updateMyTasksCount();
   });
   s.on('comment:created', (p) => {
     if (!hasTask(p.taskId)) return;
     if (!isMine(p)) {
-      const t = state.project.tasks.find((x) => x.id === p.taskId);
+      const t = state.project.tasks.find((x) => String(x.id) === String(p.taskId));
       if (t) t.comment_count = (t.comment_count || 0) + 1;
       renderBoard();
-      if (state.openTaskId === p.taskId) appendComment(p.comment);
+      if (String(state.openTaskId) === String(p.taskId)) appendComment(p.comment);
     }
   });
   s.on('comment:deleted', (p) => {
     if (!hasTask(p.taskId)) return;
     if (!isMine(p)) {
-      const t = state.project.tasks.find((x) => x.id === p.taskId);
+      const t = state.project.tasks.find((x) => String(x.id) === String(p.taskId));
       if (t) t.comment_count = Math.max(0, (t.comment_count || 1) - 1);
       renderBoard();
     }
-    if (state.openTaskId === p.taskId) { const el = $(`[data-comment="${p.commentId}"]`); if (el) el.remove(); syncCommentCount(); }
+    if (String(state.openTaskId) === String(p.taskId)) { const el = $(`[data-comment="${p.commentId}"]`); if (el) el.remove(); syncCommentCount(); }
   });
   s.on('members:changed', (p) => { if (state.project) { pushActivity(p.activity); refreshProject(true); } });
-  s.on('project:updated', (p) => { if (state.project && p.project.id === cur()) { pushActivity(p.activity); refreshProject(true); } });
+  s.on('project:updated', (p) => { if (state.project && String(p.project.id) === cur()) { pushActivity(p.activity); refreshProject(true); } });
   s.on('project:deleted', (p) => {
-    if (!state.project || p.projectId !== cur() || isMine(p)) return;
+    if (!state.project || String(p.projectId) !== cur() || isMine(p)) return;
     toast('This project was deleted by its owner', true); location.hash = '#/projects';
   });
   s.on('project:removed', (p) => {
-    if (!state.project || p.projectId !== cur()) return;
+    if (!state.project || String(p.projectId) !== cur()) return;
     toast('You were removed from this project', true); location.hash = '#/projects';
   });
 }
@@ -232,14 +234,14 @@ function renderNotifs() {
   const list = $('#notifList');
   if (!state.notifications.length) { list.innerHTML = '<div class="notif-empty">No notifications yet</div>'; return; }
   list.innerHTML = state.notifications.map((n) => `
-    <div class="notif-item ${n.is_read ? '' : 'unread'}" data-nid="${n.id}" data-pid="${n.project_id || ''}" data-tid="${n.task_id || ''}">
+    <div class="notif-item ${n.is_read ? '' : 'unread'}" data-nid="${esc(n.id)}" data-pid="${esc(n.project_id || '')}" data-tid="${esc(n.task_id || '')}">
       ${esc(n.message)}<small>${esc(fmtDate(n.created_at))}</small>
     </div>`).join('');
   list.querySelectorAll('.notif-item').forEach((el) => {
     el.onclick = async () => {
-      const nid = Number(el.dataset.nid), pid = el.dataset.pid, tid = el.dataset.tid;
+      const nid = el.dataset.nid, pid = el.dataset.pid, tid = el.dataset.tid;
       $('#notifPanel').classList.add('hidden');
-      const item = state.notifications.find((x) => x.id === nid);
+      const item = state.notifications.find((x) => String(x.id) === nid);
       if (item && !item.is_read) {
         item.is_read = 1;
         state.unread = Math.max(0, state.unread - 1);
@@ -247,9 +249,9 @@ function renderNotifs() {
         api(`/notifications/${nid}/read`, 'POST').catch(() => {});
       }
       if (pid) {
-        const sameProject = state.project && state.project.project.id === Number(pid);
-        if (sameProject) { if (tid) openTask(Number(tid)); return; }
-        state.pendingTask = tid ? Number(tid) : null;
+        const sameProject = state.project && String(state.project.project.id) === pid;
+        if (sameProject) { if (tid) openTask(tid); return; }
+        state.pendingTask = tid || null;
         location.hash = '#/project/' + pid;
       }
     };
@@ -328,60 +330,109 @@ function profileModal() {
   };
 }
 
-// ---------- Projects List ----------
+// ---------- Projects Dashboard ----------
+function renderProjectCards() {
+  const g = $('#projGrid');
+  if (!g) return;
+  const { search, role } = state.projectFilter;
+  const list = state.projectsCache.filter((p) => {
+    const isOwn = String(p.owner_id) === String(state.user.id);
+    if (role === 'owned' && !isOwn) return false;
+    if (role === 'shared' && isOwn) return false;
+    if (search && !`${p.name} ${p.description || ''}`.toLowerCase().includes(search)) return false;
+    return true;
+  });
+  if (!list.length) {
+    g.innerHTML = `<div class="empty" style="grid-column:1/-1">${state.projectsCache.length ? 'No projects match your filter.' : 'No projects yet. Click <b>+ New Project</b> to create your first board.'}</div>`;
+    return;
+  }
+  g.innerHTML = list.map((p) => {
+    const pct = p.task_count ? Math.round((p.done_count / p.task_count) * 100) : 0;
+    const isOwn = String(p.owner_id) === String(state.user.id);
+    const col = p.color || '#6366f1';
+    return `<div class="project-card" style="--proj-color:${esc(col)}" data-id="${esc(p.id)}">
+      <div>
+        <div class="project-card-top">
+          <div class="project-title-wrap">
+            <span class="project-badge-icon" style="background:${esc(col)}">${esc(initials(p.name))}</span>
+            <h3>${esc(p.name)}</h3>
+          </div>
+          <span class="role-tag ${isOwn ? 'owner' : ''}">${isOwn ? 'Owner' : 'Member'}</span>
+        </div>
+        <p>${esc(p.description || 'No description provided.')}</p>
+      </div>
+      <div>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <div class="meta"><span>${p.done_count}/${p.task_count} tasks (${pct}%)</span><span>${p.member_count} member${p.member_count > 1 ? 's' : ''}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+  g.querySelectorAll('.project-card').forEach((c) => (c.onclick = () => (location.hash = '#/project/' + c.dataset.id)));
+}
+
 async function renderProjects() {
+  state.projectFilter = { search: '', role: 'all' };
+  const firstName = (state.user.name || 'there').split(' ')[0];
   app.innerHTML = `
     <div class="container">
-      <div class="page-head">
+      <div class="hero-banner">
         <div>
-          <h2>Workspace Projects</h2>
-          <p class="page-sub">Collaborate on Kanban boards, assign tasks, and track progress in real time.</p>
+          <h2>Welcome back, ${esc(firstName)}</h2>
+          <p>Organize team boards, track milestones, and ship faster in real time.</p>
         </div>
         <button class="btn" id="newProject">+ New Project</button>
       </div>
       <div id="kpiStrip" class="kpi-grid"></div>
-      <div id="projGrid" class="grid"></div>
+      <div class="proj-toolbar">
+        <input id="projSearch" placeholder="Search projects..." />
+        <div class="proj-tabs" id="projTabs">
+          <button class="proj-tab active" data-role="all">All</button>
+          <button class="proj-tab" data-role="owned">Owned by me</button>
+          <button class="proj-tab" data-role="shared">Shared with me</button>
+        </div>
+      </div>
+      <div id="projGrid" class="grid"><div class="empty" style="grid-column:1/-1">Loading projects...</div></div>
     </div>`;
   $('#newProject').onclick = () => projectModal();
+  $('#projSearch').oninput = (e) => { state.projectFilter.search = e.target.value.toLowerCase(); renderProjectCards(); };
+  $('#projTabs').querySelectorAll('.proj-tab').forEach((btn) => {
+    btn.onclick = () => {
+      state.projectFilter.role = btn.dataset.role;
+      $('#projTabs').querySelectorAll('.proj-tab').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderProjectCards();
+    };
+  });
+
   const seq = state.seq;
   try {
     const [{ projects }, { tasks: myTasks }] = await Promise.all([api('/projects'), api('/tasks/mine/list')]);
-    const g = $('#projGrid');
-    if (seq !== state.seq || !g) return;
+    if (seq !== state.seq || !$('#projGrid')) return;
+    state.projectsCache = projects;
 
     const totalTasks = projects.reduce((acc, p) => acc + p.task_count, 0);
     const doneTasks = projects.reduce((acc, p) => acc + p.done_count, 0);
     const myOpen = myTasks.filter((t) => t.status !== 'done').length;
+    const rate = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
     $('#kpiStrip').innerHTML = `
-      <div class="kpi-card"><span>Active Projects</span><b>${projects.length}</b></div>
-      <div class="kpi-card"><span>My Open Tasks</span><b>${myOpen}</b></div>
-      <div class="kpi-card"><span>Completed Tasks</span><b>${doneTasks} / ${totalTasks}</b></div>
-      <div class="kpi-card"><span>Completion Rate</span><b>${totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0}%</b></div>
-    `;
-
-    if (!projects.length) {
-      g.outerHTML = '<div class="empty">No projects yet. Click <b>+ New Project</b> to create your first board.</div>';
-      return;
-    }
-    g.innerHTML = projects.map((p) => {
-      const pct = p.task_count ? Math.round((p.done_count / p.task_count) * 100) : 0;
-      const isOwn = p.owner_id === state.user.id;
-      return `<div class="project-card" style="--proj-color:${esc(p.color || '#6366f1')}" data-id="${p.id}">
-        <div>
-          <div class="project-card-top">
-            <h3>${esc(p.name)}</h3>
-            <span class="role-tag">${isOwn ? 'Owner' : 'Member'}</span>
-          </div>
-          <p>${esc(p.description || 'No description provided.')}</p>
-        </div>
-        <div>
-          <div class="progress"><div style="width:${pct}%"></div></div>
-          <div class="meta"><span>${p.done_count}/${p.task_count} tasks (${pct}%)</span><span>${p.member_count} member${p.member_count > 1 ? 's' : ''}</span></div>
-        </div>
+      <div class="kpi-card">
+        <span class="kpi-icon indigo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <div class="kpi-info"><span>Active Projects</span><b>${projects.length}</b></div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon amber"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+        <div class="kpi-info"><span>My Open Tasks</span><b>${myOpen}</b></div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon emerald"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span>
+        <div class="kpi-info"><span>Completed Tasks</span><b>${doneTasks} / ${totalTasks}</b></div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon sky"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span>
+        <div class="kpi-info"><span>Completion Rate</span><b>${rate}%</b></div>
       </div>`;
-    }).join('');
-    g.querySelectorAll('.project-card').forEach((c) => (c.onclick = () => (location.hash = '#/project/' + c.dataset.id)));
+    renderProjectCards();
   } catch (e) { toast(e.message, true); }
 }
 
@@ -415,7 +466,7 @@ async function renderMyTasks() {
       <tbody>
         ${tasks.map((t) => {
           const overdue = t.due_date && t.due_date < today && t.status !== 'done';
-          return `<tr style="cursor:pointer" data-pid="${t.project_id}" data-tid="${t.id}">
+          return `<tr style="cursor:pointer" data-pid="${esc(t.project_id)}" data-tid="${esc(t.id)}">
             <td><b>${esc(t.title)}</b></td>
             <td><span class="proj-pill"><span class="board-dot" style="background:${esc(t.project_color || '#6366f1')}"></span>${esc(t.project_name)}</span></td>
             <td>${esc(statusMap[t.status] || t.status)}</td>
@@ -428,7 +479,7 @@ async function renderMyTasks() {
     </table></div>`;
     body.querySelectorAll('tr[data-tid]').forEach((tr) => {
       tr.onclick = () => {
-        state.pendingTask = Number(tr.dataset.tid);
+        state.pendingTask = tr.dataset.tid;
         location.hash = '#/project/' + tr.dataset.pid;
       };
     });
@@ -481,7 +532,7 @@ function projectModal(existing) {
 // ---------- Kanban Board ----------
 async function renderProject(id) {
   app.innerHTML = '<div class="container"><div class="empty">Loading project board...</div></div>';
-  if (state.socket && state.project && state.project.project.id !== id) {
+  if (state.socket && state.project && String(state.project.project.id) !== String(id)) {
     state.socket.emit('project:leave', state.project.project.id);
   }
   const seq = state.seq;
@@ -496,7 +547,7 @@ async function renderProject(id) {
   state.project = data;
   state.filters = { search: '', priority: '', assignee: '' };
   const { project } = state.project;
-  const isOwner = project.owner_id === state.user.id;
+  const isOwner = String(project.owner_id) === String(state.user.id);
 
   app.innerHTML = `
     <div class="container">
@@ -533,7 +584,7 @@ async function renderProject(id) {
         <select id="fAssignee">
           <option value="">All Assignees</option>
           <option value="unassigned">Unassigned</option>
-          ${data.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}
+          ${data.members.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}
         </select>
         <button class="btn btn-light btn-sm" id="fReset">Reset</button>
         <div class="filter-spacer"></div>
@@ -597,7 +648,7 @@ function renderHead() {
   if ($('#pDot')) $('#pDot').style.background = project.color || '#6366f1';
   if ($('#manageMembers')) $('#manageMembers').textContent = `Team (${members.length})`;
   $('#memberBar').innerHTML = members.map((m) => {
-    const online = state.onlineUserIds.includes(m.id) || m.id === state.user.id;
+    const online = state.onlineUserIds.includes(String(m.id)) || String(m.id) === String(state.user.id);
     return `<span class="avatar-wrap" title="${esc(m.name)} (${esc(m.email)})${online ? ' - Online' : ''}">
       <span class="avatar">${esc(initials(m.name))}</span>
       ${online ? '<span class="online-dot"></span>' : ''}
@@ -625,7 +676,7 @@ function renderAssigneeFilter() {
   if (!sel || !state.project) return;
   const prev = state.filters.assignee;
   sel.innerHTML = `<option value="">All Assignees</option><option value="unassigned">Unassigned</option>` +
-    state.project.members.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+    state.project.members.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
   sel.value = [...sel.options].some((o) => o.value === prev) ? prev : '';
   state.filters.assignee = sel.value;
 }
@@ -647,7 +698,7 @@ function taskCard(t) {
   const hasChecklist = t.subtask_total > 0;
   const allChecked = hasChecklist && t.subtask_done === t.subtask_total;
 
-  return `<div class="task-card p-${t.priority}" draggable="true" data-id="${t.id}">
+  return `<div class="task-card p-${t.priority}" draggable="true" data-id="${esc(t.id)}">
     <div class="task-tags">
       <span class="prio-badge ${t.priority}">${esc(t.priority)}</span>
       ${tags.map((tag) => `<span class="tag-chip">#${esc(tag)}</span>`).join('')}
@@ -668,7 +719,7 @@ function matchesFilter(t) {
   const { search, priority, assignee } = state.filters;
   if (priority && t.priority !== priority) return false;
   if (assignee === 'unassigned' && t.assignee_id !== null) return false;
-  if (assignee && assignee !== 'unassigned' && t.assignee_id !== Number(assignee)) return false;
+  if (assignee && assignee !== 'unassigned' && String(t.assignee_id) !== String(assignee)) return false;
   if (search) {
     const hay = `${t.title} ${t.description || ''} ${t.tags || ''}`.toLowerCase();
     if (!hay.includes(search)) return false;
@@ -681,7 +732,7 @@ function renderBoard() {
   if (!board || !state.project) return;
   const tasks = state.project.tasks.filter(matchesFilter);
   board.innerHTML = COLUMNS.map((c) => {
-    const list = tasks.filter((t) => t.status === c.key).sort((a, b) => a.position - b.position || a.id - b.id);
+    const list = tasks.filter((t) => t.status === c.key).sort((a, b) => a.position - b.position);
     return `<div class="column" data-status="${c.key}">
       <div class="col-head">
         <span class="col-title"><span class="col-dot" style="background:${c.color}"></span>${c.label}</span>
@@ -694,7 +745,7 @@ function renderBoard() {
 
   board.querySelectorAll('.add-task').forEach((b) => (b.onclick = () => taskModal(null, b.dataset.status)));
   board.querySelectorAll('.task-card').forEach((c) => {
-    c.onclick = () => openTask(Number(c.dataset.id));
+    c.onclick = () => openTask(c.dataset.id);
     c.ondragstart = (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); };
     c.ondragend = () => c.classList.remove('dragging');
   });
@@ -703,11 +754,11 @@ function renderBoard() {
     col.ondragleave = (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drag-over'); };
     col.ondrop = async (e) => {
       e.preventDefault(); col.classList.remove('drag-over');
-      const id = Number(e.dataTransfer.getData('text/plain'));
-      const task = state.project.tasks.find((t) => t.id === id);
+      const id = e.dataTransfer.getData('text/plain');
+      const task = state.project.tasks.find((t) => String(t.id) === String(id));
       if (!task) return;
       const status = col.dataset.status;
-      const cards = [...col.querySelectorAll('.task-card')].filter((c) => Number(c.dataset.id) !== id);
+      const cards = [...col.querySelectorAll('.task-card')].filter((c) => String(c.dataset.id) !== String(id));
       let pos = cards.length;
       for (let i = 0; i < cards.length; i++) {
         const r = cards[i].getBoundingClientRect();
@@ -724,7 +775,7 @@ function renderBoard() {
 
 // ---------- Task Create / Edit Modal ----------
 function memberOptions(selected) {
-  return '<option value="">Unassigned</option>' + state.project.members.map((m) => `<option value="${m.id}" ${m.id === selected ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  return '<option value="">Unassigned</option>' + state.project.members.map((m) => `<option value="${esc(m.id)}" ${String(m.id) === String(selected) ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
 }
 
 function taskModal(task, status) {
@@ -754,7 +805,7 @@ function taskModal(task, status) {
   $('#tForm').onsubmit = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
-    f.assignee_id = f.assignee_id ? Number(f.assignee_id) : null;
+    f.assignee_id = f.assignee_id || null;
     f.due_date = f.due_date || null;
     try {
       if (task) {
@@ -774,10 +825,10 @@ function taskModal(task, status) {
 
 // ---------- Task Detail Modal (Subtasks + Comments) ----------
 function commentHTML(c) {
-  const canDelete = c.user_id === state.user.id || state.project.project.owner_id === state.user.id;
-  return `<div class="comment" data-comment="${c.id}">
+  const canDelete = String(c.user_id) === String(state.user.id) || String(state.project.project.owner_id) === String(state.user.id);
+  return `<div class="comment" data-comment="${esc(c.id)}">
     <div class="who"><span>${esc(c.user_name)} <span class="when">${esc(fmtDate(c.created_at))}</span></span>
-    ${canDelete ? `<button class="link-btn danger-link" data-del="${c.id}">Delete</button>` : ''}</div>
+    ${canDelete ? `<button class="link-btn danger-link" data-del="${esc(c.id)}">Delete</button>` : ''}</div>
     <div class="body">${esc(c.body)}</div></div>`;
 }
 function bindCommentDelete(root) {
@@ -836,12 +887,12 @@ async function openTask(id, silent) {
           </div>
           <div id="subtaskList">
             ${subtasks.map((s) => `
-              <div class="subtask-row ${s.is_done ? 'checked' : ''}" data-sub="${s.id}">
+              <div class="subtask-row ${s.is_done ? 'checked' : ''}" data-sub="${esc(s.id)}">
                 <label class="subtask-left" style="margin:0;font-weight:500">
-                  <input type="checkbox" ${s.is_done ? 'checked' : ''} data-toggle-sub="${s.id}" />
+                  <input type="checkbox" ${s.is_done ? 'checked' : ''} data-toggle-sub="${esc(s.id)}" />
                   <span>${esc(s.title)}</span>
                 </label>
-                <button type="button" class="link-btn danger-link" data-del-sub="${s.id}">&times;</button>
+                <button type="button" class="link-btn danger-link" data-del-sub="${esc(s.id)}">&times;</button>
               </div>`).join('')}
           </div>
           <form class="subtask-form" id="subForm">
@@ -873,7 +924,6 @@ async function openTask(id, silent) {
   if (prevSubDraft && $('#subForm input')) $('#subForm input').value = prevSubDraft;
   bindCommentDelete(list);
 
-  // Subtask handlers
   document.querySelectorAll('[data-toggle-sub]').forEach((cb) => {
     cb.onchange = async () => {
       try {
@@ -916,7 +966,7 @@ async function openTask(id, silent) {
       const d = await api('/tasks/' + id + '/comments', 'POST', { body: ta.value });
       ta.value = '';
       appendComment(d.comment);
-      const t = state.project.tasks.find((x) => x.id === id); if (t) t.comment_count = (t.comment_count || 0) + 1;
+      const t = state.project.tasks.find((x) => String(x.id) === String(id)); if (t) t.comment_count = (t.comment_count || 0) + 1;
       renderBoard();
     } catch (err) { toast(err.message, true); }
   };
@@ -925,12 +975,12 @@ async function openTask(id, silent) {
 // ---------- Members Modal ----------
 function membersModal() {
   const { project, members } = state.project;
-  const isOwner = project.owner_id === state.user.id;
+  const isOwner = String(project.owner_id) === String(state.user.id);
   openModal(`
     <h3>Project Team (${members.length})</h3>
     <div>${members.map((m) => `<div class="member-row">
       <span><b>${esc(m.name)}</b> <small style="color:var(--muted)">${esc(m.email)} ${m.role === 'owner' ? '(Owner)' : ''}</small></span>
-      ${isOwner && m.role !== 'owner' ? `<button class="btn btn-danger btn-xs" data-rm="${m.id}">Remove</button>` : ''}
+      ${isOwner && m.role !== 'owner' ? `<button class="btn btn-danger btn-xs" data-rm="${esc(m.id)}">Remove</button>` : ''}
     </div>`).join('')}</div>
     ${isOwner ? `<form id="mForm"><label>Invite Member by Email</label><input type="email" name="email" placeholder="colleague@example.com" required />
       <div class="modal-actions"><button type="button" class="btn btn-light" id="closeM">Close</button><button class="btn" type="submit">Invite</button></div></form>`
@@ -976,8 +1026,8 @@ function render() {
     state.project = null;
     return renderMyTasks();
   }
-  const m = hash.match(/^#\/project\/(\d+)/);
-  if (m) return renderProject(Number(m[1]));
+  const m = hash.match(/^#\/project\/([^/?#]+)/);
+  if (m) return renderProject(m[1]);
   if (state.socket && state.project) state.socket.emit('project:leave', state.project.project.id);
   state.project = null;
   if (hash.startsWith('#/login') || hash.startsWith('#/register') || hash === '#/' || hash === '') location.hash = '#/projects';

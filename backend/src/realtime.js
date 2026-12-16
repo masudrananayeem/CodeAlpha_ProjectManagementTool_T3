@@ -1,18 +1,23 @@
 const { Server } = require('socket.io');
-const db = require('./db');
 const config = require('./config');
+const { Notification } = require('./models');
 const { userFromToken } = require('./middleware/auth');
 const { isMember } = require('./services');
 
 let io = null;
 
 function init(server) {
-  io = new Server(server, { cors: { origin: config.CORS_ORIGIN || '*' } });
+  io = new Server(server, {
+    cors: {
+      origin: config.CORS_ORIGIN || '*',
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    },
+  });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth && socket.handshake.auth.token;
-      socket.user = userFromToken(token || '');
+      socket.user = await userFromToken(token || '');
       next();
     } catch (e) {
       next(new Error('unauthorized'));
@@ -22,9 +27,9 @@ function init(server) {
   io.on('connection', (socket) => {
     socket.join(`user:${socket.user.id}`);
 
-    socket.on('project:join', (projectId, ack) => {
-      const pid = Number(projectId);
-      const okay = Number.isInteger(pid) && isMember(pid, socket.user.id);
+    socket.on('project:join', async (projectId, ack) => {
+      const pid = String(projectId || '').trim();
+      const okay = pid ? await isMember(pid, socket.user.id) : false;
       if (okay) {
         socket.join(`project:${pid}`);
         broadcastPresence(pid);
@@ -33,15 +38,17 @@ function init(server) {
     });
 
     socket.on('project:leave', (projectId) => {
-      const pid = Number(projectId);
-      socket.leave(`project:${pid}`);
-      broadcastPresence(pid);
+      const pid = String(projectId || '').trim();
+      if (pid) {
+        socket.leave(`project:${pid}`);
+        broadcastPresence(pid);
+      }
     });
 
     socket.on('disconnecting', () => {
       for (const room of socket.rooms) {
         if (room.startsWith('project:')) {
-          const pid = Number(room.slice(8));
+          const pid = room.slice(8);
           setTimeout(() => broadcastPresence(pid), 50);
         }
       }
@@ -52,7 +59,7 @@ function init(server) {
 }
 
 async function broadcastPresence(projectId) {
-  if (!io || !Number.isInteger(projectId)) return;
+  if (!io || !projectId) return;
   try {
     const sockets = await io.in(`project:${projectId}`).fetchSockets();
     const onlineIds = [...new Set(sockets.map((s) => s.user && s.user.id).filter(Boolean))];
@@ -62,11 +69,22 @@ async function broadcastPresence(projectId) {
   }
 }
 
-function notify(userId, message, projectId, taskId) {
-  const info = db
-    .prepare('INSERT INTO notifications (user_id, message, project_id, task_id) VALUES (?,?,?,?)')
-    .run(userId, message, projectId || null, taskId || null);
-  const n = db.prepare('SELECT * FROM notifications WHERE id = ?').get(info.lastInsertRowid);
+async function notify(userId, message, projectId, taskId) {
+  const doc = await Notification.create({
+    user_id: userId,
+    message,
+    project_id: projectId || null,
+    task_id: taskId || null,
+  });
+  const n = {
+    id: String(doc._id),
+    user_id: String(doc.user_id),
+    message: doc.message,
+    project_id: doc.project_id ? String(doc.project_id) : null,
+    task_id: doc.task_id ? String(doc.task_id) : null,
+    is_read: doc.is_read ? 1 : 0,
+    created_at: doc.created_at,
+  };
   if (io) io.to(`user:${userId}`).emit('notification', n);
   return n;
 }
