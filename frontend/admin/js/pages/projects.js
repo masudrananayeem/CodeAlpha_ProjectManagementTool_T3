@@ -34,7 +34,7 @@ if (requireAdmin()) {
         }).join('') : '<tr class="empty-row"><td colspan="6" class="empty">No matching projects found</td></tr>'}</tbody>
       </table></div>`;
       $$('[data-del-p]', list).forEach((b) => (b.onclick = async () => {
-        if (!confirm(`Delete project "${b.dataset.name}" and all its tasks?`)) return;
+        if (!(await confirmBox(`Delete project "${b.dataset.name}" and all its tasks? This cannot be undone.`, { title: 'Delete project', okText: 'Delete' }))) return;
         try { await api('/admin/projects/' + b.dataset.delP, 'DELETE'); toast('Project deleted'); load(); } catch (e) { toast(e.message, true); }
       }));
       renderPager($('#pager'), d, { noun: 'projects', limits: SIZES, onPage: (n) => go({ page: n }, true), onLimit: (n) => go({ limit: n, page: 1 }) });

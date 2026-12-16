@@ -7,3 +7,9 @@
 }
 .toast.err { background: #7f1d1d; border-left-color: #ef4444; }
 @keyframes slidein { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.net-banner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 200; padding: 10px 14px; text-align: center; font-size: 13px; font-weight: 600; color: #fff; background: #b45309; }
+.net-banner.ok { background: #059669; }
+.confirm-layer { z-index: 90; align-items: center; }
+.confirm-modal { max-width: 420px; }
+@media (max-width: 780px) { .confirm-layer { padding: 16px; } .confirm-modal { min-height: 0 !important; border-radius: 16px !important; } }

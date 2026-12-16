@@ -25,6 +25,14 @@
       "destination": "/admin/project.html"
     },
     {
+      "source": "/admin/announcements",
+      "destination": "/admin/announcements.html"
+    },
+    {
+      "source": "/admin/audit",
+      "destination": "/admin/audit.html"
+    },
+    {
       "source": "/",
       "destination": "/web/index.html"
     },

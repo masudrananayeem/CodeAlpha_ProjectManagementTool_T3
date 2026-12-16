@@ -1,4 +1,4 @@
-const { Project, Task, Comment, ActivityLog } = require('./models');
+const { Project, Task, Comment, ActivityLog, AuditLog } = require('./models');
 
 async function isMember(projectId, userId) {
   return !!(await Project.exists({ _id: projectId, 'members.user_id': userId }));
@@ -119,7 +119,22 @@ async function deleteProjectCascade(projectId) {
   ]);
 }
 
+async function audit(adminUser, action, targetType, targetLabel) {
+  try {
+    await AuditLog.create({
+      admin_id: adminUser.id,
+      admin_name: adminUser.name,
+      action,
+      target_type: targetType || '',
+      target_label: String(targetLabel || '').slice(0, 200),
+    });
+  } catch (e) {
+    /* audit fail hole main kaj thamano jabe na */
+  }
+}
+
 module.exports = {
+  audit,
   isMember,
   isOwner,
   memberIds,

@@ -45,6 +45,9 @@ app.use('/api', notFoundApi);
 app.use('/admin', express.static(path.join(config.FRONTEND_DIR, 'admin'), { extensions: ['html'] }));
 app.use(express.static(path.join(config.FRONTEND_DIR, 'web'), { extensions: ['html'] }));
 
+// Unknown page -> 404.html (API er 404 upore JSON e dewa hoyeche)
+app.use((req, res) => res.status(404).sendFile(path.join(config.FRONTEND_DIR, '404.html')));
+
 app.use(errorHandler);
 
 module.exports = app;

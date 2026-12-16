@@ -88,7 +88,21 @@ const activityLogSchema = new Schema(
   { timestamps: { createdAt: 'created_at', updatedAt: false } }
 );
 
+// Admin ja ja kore tar record (who did what)
+const auditLogSchema = new Schema(
+  {
+    admin_id: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    admin_name: { type: String, default: '' },
+    action: { type: String, required: true },
+    target_type: { type: String, default: '' },
+    target_label: { type: String, default: '' },
+  },
+  { timestamps: { createdAt: 'created_at', updatedAt: false } }
+);
+auditLogSchema.index({ created_at: -1 });
+
 module.exports = {
+  AuditLog: mongoose.model('AuditLog', auditLogSchema),
   User: mongoose.model('User', userSchema),
   Project: mongoose.model('Project', projectSchema),
   Task: mongoose.model('Task', taskSchema),

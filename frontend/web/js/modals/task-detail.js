@@ -144,7 +144,7 @@ async function openTask(id, silent) {
   $('#closeTask').onclick = closeModal;
   $('#editTask').onclick = () => taskModal(task);
   $('#delTask').onclick = async () => {
-    if (!confirm('Delete this task permanently?')) return;
+    if (!(await confirmBox('This task and its comments will be deleted permanently.', { title: 'Delete task', okText: 'Delete' }))) return;
     try { await api('/tasks/' + id, 'DELETE'); closeModal(); await refreshProject(true); updateMyTasksCount(); } catch (e) { toast(e.message, true); }
   };
   $('#cForm').onsubmit = async (e) => {

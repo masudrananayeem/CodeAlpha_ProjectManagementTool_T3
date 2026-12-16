@@ -7,7 +7,7 @@ if (requireAdmin()) {
   let seq = 0;
 
   $('#content').innerHTML = `
-    <div class="main-head"><h2>User Management</h2></div>
+    <div class="main-head"><h2>User Management</h2><button class="btn" id="newUser">+ New user</button></div>
     <div class="toolbar" id="toolbar">
       <input id="search" type="search" placeholder="Search by name or email..." aria-label="Search users" />
       <select id="fRole" aria-label="Role"><option value="">All roles</option><option value="admin">Admins</option><option value="user">Users</option></select>
@@ -37,6 +37,7 @@ if (requireAdmin()) {
             <td data-label="Status"><span class="pill ${u.is_active ? 'ok' : 'off'}">${u.is_active ? 'Active' : 'Suspended'}</span></td>
             <td data-label="Projects">${u.project_count}</td><td data-label="Tasks">${u.task_count}</td><td data-label="Joined">${fmt(u.created_at)}</td>
             <td data-label="Actions"><div class="actions">${me ? '<small style="color:var(--muted)">(Current user)</small>' : `
+              <button class="btn btn-light btn-sm" data-act="edit" data-id="${esc(u.id)}" data-name="${esc(u.name)}" data-email="${esc(u.email)}">Edit</button>
               <button class="btn btn-light btn-sm" data-act="role" data-id="${esc(u.id)}" data-role="${esc(u.role)}">${u.role === 'admin' ? 'Demote' : 'Make Admin'}</button>
               <button class="btn btn-light btn-sm" data-act="active" data-id="${esc(u.id)}" data-active="${u.is_active}">${u.is_active ? 'Suspend' : 'Activate'}</button>
               <button class="btn btn-light btn-sm" data-act="pw" data-id="${esc(u.id)}">Reset PW</button>
@@ -57,20 +58,47 @@ if (requireAdmin()) {
 
   async function userAction(d) {
     try {
+      if (d.act === 'edit') return editUser(d);
       if (d.act === 'role') await api('/admin/users/' + d.id, 'PATCH', { role: d.role === 'admin' ? 'user' : 'admin' });
       else if (d.act === 'active') await api('/admin/users/' + d.id, 'PATCH', { is_active: d.active !== '1' && d.active !== 'true' ? true : false });
       else if (d.act === 'pw') {
-        const pw = prompt('Enter new password (minimum 6 characters):');
+        const pw = await promptBox('New password (minimum 6 characters)', { title: 'Reset password', type: 'password', okText: 'Reset' });
         if (!pw) return;
         await api(`/admin/users/${d.id}/reset-password`, 'POST', { new_password: pw });
         toast('Password reset successfully'); return;
       } else if (d.act === 'del') {
-        if (!confirm(`Delete user "${d.name}"? All projects owned by this user will also be deleted.`)) return;
+        if (!(await confirmBox(`Delete user "${d.name}"? All projects owned by this user will also be deleted. This cannot be undone.`, { title: 'Delete user', okText: 'Delete' }))) return;
         await api('/admin/users/' + d.id, 'DELETE');
       }
       toast('Updated successfully'); load();
     } catch (e) { toast(e.message, true); }
   }
+
+  function userForm(u) {
+    const isNew = !u;
+    openModal(`<h3>${isNew ? 'New user' : 'Edit user'}</h3>
+      <form id="uForm">
+        <label>Full name</label><input name="name" required maxlength="80" value="${esc(u ? u.name : '')}" />
+        <label>Email</label><input name="email" type="email" required value="${esc(u ? u.email : '')}" />
+        ${isNew ? `<label>Password</label><input name="password" type="password" minlength="6" required />
+        <label>Role</label><select name="role"><option value="user">User</option><option value="admin">Admin</option></select>` : ''}
+        <div class="error" id="uErr" role="alert"></div>
+        <div class="modal-actions"><button class="btn btn-light" type="button" id="uNo">Cancel</button><button class="btn" type="submit">${isNew ? 'Create user' : 'Save changes'}</button></div>
+      </form>`);
+    $('#uNo').onclick = closeModal;
+    $('#uForm').onsubmit = (e) => {
+      e.preventDefault();
+      withBusy(e.target.querySelector('button[type=submit]'), async () => {
+        const f = Object.fromEntries(new FormData(e.target));
+        try {
+          if (isNew) await api('/admin/users', 'POST', f); else await api('/admin/users/' + u.id, 'PATCH', { name: f.name, email: f.email });
+          closeModal(); toast(isNew ? 'User created' : 'User updated'); load();
+        } catch (err) { $('#uErr').textContent = err.message; }
+      });
+    };
+  }
+  const editUser = (d) => userForm({ id: d.id, name: d.name, email: d.email });
+  $('#newUser').onclick = () => userForm(null);
 
   $('#search').oninput = debounce((e) => go({ q: e.target.value.trim(), page: 1 }));
   $('#fRole').onchange = (e) => go({ role: e.target.value, page: 1 });

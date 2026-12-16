@@ -33,3 +33,13 @@ a.row-a:hover { background:var(--bg-subtle); }
 .count-chip { background:var(--bg-subtle); border:1px solid var(--border); border-radius:99px; padding:1px 9px; font-size:12px; color:var(--muted); }
 .avatar-sm.lg { width:38px; height:38px; font-size:13px; }
 .main-head .user-cell h2 { font-size:22px; }
+.chip-x { display:inline-flex; align-items:center; gap:6px; }
+.chip-rm { background:none; border:0; color:var(--danger); font-size:16px; line-height:1; padding:0 2px; cursor:pointer; }
+.narrow-panel { max-width:640px; }
+.form-actions { margin-top:16px; display:flex; justify-content:flex-end; }
+textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font:inherit; background:var(--card); color:var(--text); resize:vertical; }
+.swatches { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+.swatch { width:30px; height:30px; border-radius:50%; border:2px solid transparent; cursor:pointer; }
+.swatch.selected { border-color:var(--text); box-shadow:0 0 0 2px var(--card) inset; }
+.main-head .actions { display:flex; gap:8px; flex-wrap:wrap; }
+.modal h4 { margin:16px 0 6px; }

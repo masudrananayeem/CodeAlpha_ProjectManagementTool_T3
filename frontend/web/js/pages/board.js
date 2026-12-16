@@ -92,12 +92,12 @@ async function renderProject(id) {
   if (isOwner) {
     $('#editProject').onclick = () => projectModal(state.project.project);
     $('#delProject').onclick = async () => {
-      if (!confirm('Delete this project and all its tasks permanently?')) return;
+      if (!(await confirmBox('This project, all its tasks and comments will be deleted permanently for every member.', { title: 'Delete project', okText: 'Delete' }))) return;
       try { await api('/projects/' + project.id, 'DELETE'); location.href = '/projects'; } catch (e) { toast(e.message, true); }
     };
   } else {
     $('#leaveProject').onclick = async () => {
-      if (!confirm('Leave this project? You will lose access to its board.')) return;
+      if (!(await confirmBox('You will lose access to this board.', { title: 'Leave project', okText: 'Leave' }))) return;
       try { await api(`/projects/${project.id}/leave`, 'POST'); toast('You left the project'); location.href = '/projects'; } catch (e) { toast(e.message, true); }
     };
   }

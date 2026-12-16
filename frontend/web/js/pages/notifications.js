@@ -48,7 +48,7 @@ if (requireLogin()) {
   });
   $('#nMarkAll').onclick = async () => { try { await api('/notifications/read', 'POST'); load(); } catch (e) { toast(e.message, true); } };
   $('#nClear').onclick = async () => {
-    if (!confirm('Delete all notifications?')) return;
+    if (!(await confirmBox('All your notifications will be deleted.', { title: 'Clear notifications', okText: 'Clear all' }))) return;
     try { await api('/notifications', 'DELETE'); go({ page: 1 }); } catch (e) { toast(e.message, true); }
   };
   // live notification ashle / dropdown theke mark read korle list refresh

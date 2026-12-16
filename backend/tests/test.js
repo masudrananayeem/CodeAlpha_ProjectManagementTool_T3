@@ -193,6 +193,38 @@ const ok = (name) => { passed++; console.log('  PASS', name); };
     r = await call('/notifications?limit=1&page=1', 'GET', null, alice.token);
     assert(typeof r.data.total === 'number' && typeof r.data.pages === 'number'); ok('notifications paginated');
 
+    // ---------- admin full control ----------
+    r = await call('/admin/users', 'POST', { name: 'Dave', email: 'dave@test.com', password: 'secret3', role: 'user' }, admin.token);
+    assert.strictEqual(r.status, 201); const dave = r.data.user; ok('admin creates user');
+    r = await call('/admin/users', 'POST', { name: 'Dave2', email: 'dave@test.com', password: 'secret3' }, admin.token);
+    assert.strictEqual(r.status, 409); ok('admin create user: duplicate email rejected');
+    r = await call('/admin/users', 'POST', { name: 'X', email: 'x@test.com', password: 'secret3' }, alice.token);
+    assert.strictEqual(r.status, 403); ok('normal user cannot create users');
+    r = await call(`/admin/users/${dave.id}`, 'PATCH', { name: 'Dave B', email: 'dave.b@test.com' }, admin.token);
+    assert.strictEqual(r.data.user.email, 'dave.b@test.com'); ok('admin edits user name/email');
+    r = await call(`/admin/users/${dave.id}`, 'PATCH', { email: 'alice@test.com' }, admin.token);
+    assert.strictEqual(r.status, 409); ok('admin edit: email must stay unique');
+    r = await call('/projects', 'POST', { name: 'Admin Control Test' }, alice.token); const pid2 = r.data.project.id;
+    r = await call(`/projects/${pid2}/tasks`, 'POST', { title: 'Moderated task', status: 'todo' }, alice.token); const tid2 = r.data.task.id;
+    r = await call(`/admin/projects/${pid2}/members`, 'POST', { email: 'dave.b@test.com' }, admin.token);
+    assert.strictEqual(r.status, 201); ok('admin adds project member');
+    r = await call(`/admin/projects/${pid2}`, 'PATCH', { name: 'Renamed By Admin', owner_id: dave.id }, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin edits project and transfers ownership');
+    r = await call(`/admin/projects/${pid2}`, 'GET', null, admin.token);
+    assert.strictEqual(r.data.project.name, 'Renamed By Admin'); assert.strictEqual(r.data.project.owner_name, 'Dave B'); ok('ownership change persisted');
+    r = await call(`/admin/projects/${pid2}/members/${dave.id}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 400); ok('admin cannot remove the project owner');
+    r = await call(`/admin/tasks/${tid2}`, 'PATCH', { priority: 'high', status: 'review' }, admin.token);
+    assert.strictEqual(r.data.task.priority, 'high'); ok('admin moderates task');
+    r = await call('/admin/broadcast', 'POST', { message: 'Maintenance tonight', audience: 'all' }, admin.token);
+    assert.strictEqual(r.status, 201); assert(r.data.sent >= 3); ok('admin broadcast');
+    r = await call('/notifications?filter=unread', 'GET', null, alice.token);
+    assert(r.data.notifications.some((n) => /Maintenance tonight/.test(n.message))); ok('broadcast reaches users');
+    r = await call('/admin/audit?limit=5', 'GET', null, admin.token);
+    assert(r.data.logs.length > 0 && r.data.total >= 5); ok('audit log records admin actions');
+    r = await call('/admin/audit', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 403); ok('audit log is admin only');
+
     // suspend flow (token, socket, login)
     const bobSock2 = ioc(base, { auth: { token: bob.token } });
     await new Promise((res) => bobSock2.on('connect', res));

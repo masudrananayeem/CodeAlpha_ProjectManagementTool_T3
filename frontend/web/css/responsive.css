@@ -100,3 +100,5 @@ body.modal-open { overflow: hidden; }
   .kpi-grid { grid-template-columns: 1fr; }
   .brand-text { display: none; }
 }
+
+@media (max-width: 780px) { .confirm-layer { padding: 16px; align-items: center; } .confirm-modal { min-height: 0; border-radius: 16px; border: 1px solid var(--border); } }
