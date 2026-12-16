@@ -1,66 +1,184 @@
-# CodeAlpha_ProjectManagementTool — TaskFlow (v4.0 Cloud Edition)
+# CodeAlpha_ProjectManagementTool — TaskFlow
 
-**TaskFlow** is a full-stack, real-time collaborative project management platform built with **Node.js, Express, MongoDB (Mongoose), and Socket.io**, ready for live deployment on **MongoDB Atlas + Render + Vercel**.
+**TaskFlow** is a full-stack, real-time collaborative project management tool (Trello/Asana style).
+Built for **CodeAlpha Full Stack Development Internship — Task 3**.
 
-## Key Features
-- **Modern User Workspace:** Personalized hero dashboard, KPI cards with icon badges, project search & role filters (All / Owned / Shared), custom project theme colors, and persistent Light/Dark mode.
-- **Real-Time Kanban Board:** Drag-and-drop columns (To Do, In Progress, Review, Done), priority badges, labels/tags, subtasks/checklists, live team online presence, and project activity feed.
-- **Cross-Project My Tasks View:** Track all tasks assigned to you across every project.
-- **Enhanced Admin Console:** Dark mode toggle, system KPI cards, workflow & priority analytics with percentages, user management (role, suspend, reset password, delete), and project oversight.
-- **Cloud-Ready Stack:** 100% pure JavaScript dependencies (zero C++ build tools), MongoDB Atlas persistence, `render.yaml` Blueprint, and `frontend/vercel.json` routing.
+| Layer | Tech | Hosted on |
+|---|---|---|
+| Frontend (web app + admin panel) | HTML, CSS, vanilla JavaScript | **Vercel** |
+| Backend (REST API + WebSockets) | Node.js, Express, Socket.io | **Render** |
+| Database | MongoDB (Mongoose) | **MongoDB Atlas** |
+
+## Features
+
+- **Auth:** register / login, bcrypt-hashed passwords, JWT, roles (`user` / `admin`)
+- **Group projects:** create, edit, delete, theme colour, invite members by email, members can leave
+- **Kanban board:** To Do / In Progress / Review / Done, drag & drop, priority, due date, tags, checklists (subtasks)
+- **Assign tasks** to project members, "My Tasks" view across all projects
+- **Comments** inside every task, project activity feed
+- **Bonus — notifications:** bell with unread badge + toast popups
+- **Bonus — real-time (WebSockets):** board, comments, notifications and online presence update live
+- **Admin panel:** dashboard & analytics, manage users (role, suspend/activate, reset password, delete), manage projects
+- **Security:** helmet, rate-limited login/register, input validation, JWT re-checked against the database on every request (suspended/deleted users lose access instantly and their sockets are closed), strict CORS in production
+
+## Project structure
+
+```
+CodeAlpha_ProjectManagementTool/
+├── backend/                 → deploy to Render (root directory: backend)
+│   ├── src/                 server.js, app.js, config.js, db.js, models.js, realtime.js,
+│   │                        services.js, utils.js, middleware/, routes/
+│   ├── tests/test.js        65 end-to-end checks (needs a MongoDB)
+│   └── .env.example
+├── frontend/                → deploy to Vercel (root directory: frontend)
+│   ├── web/                 user app  (served at  /)
+│   ├── admin/               admin panel (served at /admin)
+│   └── vercel.json
+├── render.yaml              optional Render Blueprint
+└── README.md
+```
 
 ---
 
-## Local Development
+## Run locally
 
-1. Set up a free MongoDB database (local MongoDB or MongoDB Atlas).
-2. Configure environment variables:
-   ```bash
-   cd backend
-   cp .env.example .env
-   # Edit .env and paste your MONGODB_URI
-   npm install
-   npm start
-   ```
-3. Open:
-   - **Web App:** `http://localhost:3000`
-   - **Admin Console:** `http://localhost:3000/admin` (`admin@taskflow.local` / `Admin@123`)
+Requirements: Node.js 18+ and a MongoDB (local, or a free Atlas cluster).
+
+```bash
+cd backend
+cp .env.example .env        # edit MONGODB_URI if needed
+npm install
+npm start
+```
+
+- Web app: http://localhost:3000
+- Admin panel: http://localhost:3000/admin  (local default: `admin@taskflow.local` / `Admin@123`)
+
+Locally the backend serves both frontends, so nothing else is needed.
+
+Run the tests (they use a separate database, `taskflow_test`, and wipe it):
+
+```bash
+cd backend
+npm test                                  # uses mongodb://127.0.0.1:27017/taskflow_test
+TEST_MONGODB_URI="mongodb://..." npm test # or point to another MongoDB
+```
 
 ---
 
-## Live Deployment Guide (MongoDB Atlas + Render + Vercel)
+## Deploy: MongoDB Atlas → Render → Vercel
 
-### Step 1: Database on MongoDB Atlas (Free)
-1. Go to [MongoDB Atlas](https://www.mongodb.com/atlas) and create a free **M0 Cluster**.
-2. Create a Database User (username & password).
-3. In **Network Access**, click **Add IP Address** -> **Allow Access from Anywhere (`0.0.0.0/0`)**.
-4. Click **Connect** -> **Drivers** and copy your connection string:
+Do the steps in this order. Push the whole repository to GitHub first.
+
+### 1. Database — MongoDB Atlas (free)
+
+1. Create a free **M0** cluster at https://www.mongodb.com/atlas
+2. **Database Access** → add a database user (username + password; avoid special characters in the password, or URL-encode them).
+3. **Network Access** → **Add IP Address** → **Allow access from anywhere** (`0.0.0.0/0`). Render's IPs change, so this is required.
+4. **Connect → Drivers** → copy the connection string and add the database name `taskflow` before the `?`:
    ```
-   mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/taskflow?retryWrites=true&w=majority
+   mongodb+srv://<user>:<password>@cluster0.xxxxx.mongodb.net/taskflow?retryWrites=true&w=majority
    ```
 
-### Step 2: Backend on Render (Free)
-1. Push this repository to GitHub.
-2. Go to [Render](https://render.com) -> **New +** -> **Web Service** -> connect your GitHub repo.
-3. Configure:
+### 2. Backend — Render (free)
+
+1. Render → **New + → Web Service** → connect your GitHub repo.
+2. Settings:
    - **Root Directory:** `backend`
    - **Build Command:** `npm install`
    - **Start Command:** `npm start`
-4. Add Environment Variables:
-   - `NODE_ENV` = `production`
-   - `MONGODB_URI` = *(your MongoDB Atlas URI from Step 1)*
-   - `JWT_SECRET` = *(any long random string)*
-   - `ADMIN_EMAIL` = `admin@taskflow.local`
-   - `ADMIN_PASSWORD` = `Admin@123`
-   - `CORS_ORIGIN` = *(leave empty first, then paste your Vercel URL after Step 3)*
-5. Deploy and copy your Render URL (e.g. `https://taskflow-backend.onrender.com`).
+   - **Health Check Path:** `/api/health`
+3. **Environment variables:**
 
-### Step 3: Frontend on Vercel (Free)
-1. Open `frontend/web/config.js` and `frontend/admin/config.js` and set your Render URL:
+   | Key | Value |
+   |---|---|
+   | `NODE_ENV` | `production` |
+   | `MONGODB_URI` | your Atlas connection string from step 1 |
+   | `JWT_SECRET` | any long random string |
+   | `ADMIN_EMAIL` | your admin email, e.g. `admin@taskflow.local` |
+   | `ADMIN_PASSWORD` | **your own strong password** (this creates the admin account on first start) |
+   | `CORS_ORIGIN` | leave empty for now, fill in step 4 |
+
+   If you skip `ADMIN_PASSWORD`, a random password is generated and printed once in the Render logs.
+4. Deploy, then open `https://<your-service>.onrender.com/api/health` — you should see `{"ok":true,...}`.
+
+(Alternatively use the included `render.yaml` as a Blueprint: **New + → Blueprint**.)
+
+### 3. Frontend — Vercel (free)
+
+1. Edit **both** config files and set your Render URL (no trailing slash needed):
+   - `frontend/web/config.js`
+   - `frontend/admin/config.js`
    ```js
    window.TASKFLOW_API = 'https://taskflow-backend.onrender.com';
    ```
-2. Commit and push to GitHub.
-3. Go to [Vercel](https://vercel.com) -> **Add New Project** -> import your GitHub repo.
-4. Set **Root Directory** to `frontend` and click **Deploy**. (`frontend/vercel.json` automatically routes `/` to the Web App and `/admin` to the Admin Console.)
-5. Copy your Vercel URL (e.g. `https://taskflow-app.vercel.app`) and paste it into Render's `CORS_ORIGIN` environment variable.
+2. Commit & push.
+3. Vercel → **Add New → Project** → import the repo:
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** Other
+   - Build command / output directory: leave empty
+4. Deploy. Your URLs:
+   - Web app: `https://<project>.vercel.app/`
+   - Admin panel: `https://<project>.vercel.app/admin`
+
+### 4. Connect them (CORS)
+
+Back on Render, set `CORS_ORIGIN` to your Vercel URL (comma-separate if you have several, no path), e.g.
+`https://taskflow-app.vercel.app` and redeploy. Now open the Vercel site, register a user, and log in to `/admin` with your admin account.
+
+### Good to know
+
+- **Free Render sleeps** after ~15 minutes without traffic; the first request then takes 30–60 s. The frontend wakes the server as soon as the page opens and shows a "server is waking up" banner. Before a demo/submission video, open the site once. To keep it awake you can ping `/api/health` every 10 minutes with a free monitor such as UptimeRobot.
+- Nothing is stored on Render's disk; all data lives in MongoDB Atlas.
+- The login page only shows the default admin hint on `localhost`.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Red banner "Backend URL set kora nai" | Set `window.TASKFLOW_API` in both `config.js` files and redeploy Vercel |
+| Red banner "Server e connect kora jachhe na" | Backend asleep/failed, or `CORS_ORIGIN` doesn't match the Vercel URL exactly |
+| Render log: "MongoDB connect hoy nai" | Check `MONGODB_URI` (password, `/taskflow` db name) and Atlas Network Access `0.0.0.0/0` |
+| Render fails to start with "JWT_SECRET must be set" | Add `JWT_SECRET` env var |
+| Can't log in to admin | Use `ADMIN_EMAIL`/`ADMIN_PASSWORD` from Render env (the account is created only if no admin exists yet; changing the env later doesn't change an existing admin — use the admin panel → Reset password) |
+
+---
+
+## API overview
+
+All routes except register/login/health need `Authorization: Bearer <token>`.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /api/health | Health check |
+| POST | /api/auth/register, /api/auth/login | Create account / login |
+| GET, PUT | /api/auth/me | Current user / update name |
+| PUT | /api/auth/password | Change own password |
+| GET, POST | /api/projects | List / create projects |
+| GET, PUT, DELETE | /api/projects/:id | Details / edit / delete (owner) |
+| POST, DELETE | /api/projects/:id/members[/:userId] | Invite by email / remove member (owner) |
+| POST | /api/projects/:id/leave | Leave a project |
+| POST | /api/projects/:id/tasks | Create task |
+| GET | /api/tasks/mine/list | Tasks assigned to me |
+| GET, PUT, DELETE | /api/tasks/:id | Task + comments / update, move, assign / delete |
+| POST, PATCH, DELETE | /api/tasks/:id/subtasks[/:subId] | Checklist items |
+| POST | /api/tasks/:id/comments | Add comment |
+| DELETE | /api/comments/:id | Delete comment |
+| GET, DELETE | /api/notifications | List / clear |
+| POST | /api/notifications/read, /api/notifications/:id/read | Mark read |
+| GET | /api/admin/stats | Dashboard analytics (admin) |
+| GET | /api/admin/users?q=&page= | Search users (admin) |
+| PATCH, DELETE | /api/admin/users/:id | Role / suspend / rename, delete (admin) |
+| POST | /api/admin/users/:id/reset-password | Reset password (admin) |
+| GET, DELETE | /api/admin/projects[/:id] | List / inspect / delete projects (admin) |
+
+Socket.io events (one room per project): `task:created`, `task:updated`, `task:deleted`, `comment:created`,
+`comment:deleted`, `members:changed`, `project:updated`, `project:deleted`, `project:removed`, `presence:update`, `notification`.
+
+## Submission checklist (CodeAlpha)
+
+- [ ] Push this code to GitHub in a repo named `CodeAlpha_ProjectManagementTool`
+- [ ] Add the live Vercel URL (web + `/admin`) and Render API URL to the repo description
+- [ ] Post a video explanation on LinkedIn with the GitHub link, tagging @CodeAlpha
+- [ ] Submit via the form shared in your WhatsApp group
+- [ ] Remember: complete at least 2 tasks to get the certificate

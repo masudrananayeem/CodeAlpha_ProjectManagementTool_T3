@@ -1,6 +1,6 @@
 const { Server } = require('socket.io');
 const config = require('./config');
-const { Notification } = require('./models');
+const { Notification, User } = require('./models');
 const { userFromToken } = require('./middleware/auth');
 const { isMember } = require('./services');
 
@@ -70,6 +70,8 @@ async function broadcastPresence(projectId) {
 }
 
 async function notify(userId, message, projectId, taskId) {
+  // deleted user ke notification pathano hobe na
+  if (!(await User.exists({ _id: userId }))) return null;
   const doc = await Notification.create({
     user_id: userId,
     message,

@@ -118,6 +118,124 @@ const ok = (name) => { passed++; console.log('  PASS', name); };
     assert.strictEqual(r.status, 200);
     assert(r.data.totals.users >= 3); ok('admin stats');
 
+
+    // ---------- v4.1 extra coverage: health, admin, suspend, delete-user safety ----------
+    r = await call('/health');
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.data.ok, true); ok('health endpoint');
+    r = await call('/projects', 'POST', '{bad json', alice.token);
+    assert.strictEqual(r.status, 400); ok('malformed JSON -> 400 JSON error');
+    r = await call('/does-not-exist', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 404); ok('unknown API route -> 404');
+    r = await call('/projects/not-an-id', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 404); ok('invalid id -> 404');
+    r = await call('/admin/stats', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 403); ok('normal user cannot open admin API');
+    r = await call('/admin/stats');
+    assert.strictEqual(r.status, 401); ok('admin API needs login');
+    r = await call('/admin/users?q=alice', 'GET', null, admin.token);
+    assert.strictEqual(r.data.users.length, 1); ok('admin user search');
+    r = await call('/admin/users?q=.*', 'GET', null, admin.token);
+    assert.strictEqual(r.data.users.length, 0); ok('regex characters in search are escaped');
+    r = await call(`/admin/users/${admin.user.id}`, 'PATCH', { is_active: false }, admin.token);
+    assert.strictEqual(r.status, 400); ok('admin cannot suspend self');
+    r = await call(`/admin/users/${admin.user.id}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 400); ok('admin cannot delete self');
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'superman' }, admin.token);
+    assert.strictEqual(r.status, 400); ok('invalid role rejected');
+
+    // profile + password + my tasks + notifications
+    r = await call('/auth/me', 'PUT', { name: 'Alice Updated' }, alice.token);
+    assert.strictEqual(r.data.user.name, 'Alice Updated'); ok('update profile name');
+    r = await call('/auth/password', 'PUT', { current_password: 'nope', new_password: 'another1' }, alice.token);
+    assert.strictEqual(r.status, 400); ok('wrong current password rejected');
+    r = await call('/auth/password', 'PUT', { current_password: 'secret1', new_password: 'another1' }, alice.token);
+    assert.strictEqual(r.status, 200); ok('user changes password');
+    r = await call('/auth/login', 'POST', { email: 'alice@test.com', password: 'another1' });
+    assert.strictEqual(r.status, 200); ok('login with changed password');
+    r = await call('/tasks/mine/list', 'GET', null, bob.token);
+    assert(r.data.tasks.some((t) => t.id === tid)); ok('my tasks lists assigned tasks across projects');
+    r = await call('/notifications/read', 'POST', null, bob.token);
+    r = await call('/notifications', 'GET', null, bob.token);
+    assert.strictEqual(r.data.unread, 0); ok('mark notifications read');
+    r = await call('/notifications', 'DELETE', null, bob.token);
+    r = await call('/notifications', 'GET', null, bob.token);
+    assert.strictEqual(r.data.notifications.length, 0); ok('clear notifications');
+
+    // suspend flow (token, socket, login)
+    const bobSock2 = ioc(base, { auth: { token: bob.token } });
+    await new Promise((res) => bobSock2.on('connect', res));
+    const dropped = new Promise((res) => bobSock2.on('disconnect', res));
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { is_active: false }, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin suspends user');
+    await dropped; ok('suspended user socket disconnected');
+    r = await call('/projects', 'GET', null, bob.token);
+    assert.strictEqual(r.status, 401); ok('suspended user token rejected');
+    r = await call('/auth/login', 'POST', { email: 'bob@test.com', password: 'secret2' });
+    assert.strictEqual(r.status, 403); ok('suspended user cannot login');
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { is_active: true }, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin re-activates user');
+    r = await call(`/admin/users/${bob.user.id}/reset-password`, 'POST', { new_password: 'abc' }, admin.token);
+    assert.strictEqual(r.status, 400); ok('short reset password rejected');
+    r = await call(`/admin/users/${bob.user.id}/reset-password`, 'POST', { new_password: 'newpass9' }, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin resets password');
+    r = await call('/auth/login', 'POST', { email: 'bob@test.com', password: 'newpass9' });
+    assert.strictEqual(r.status, 200); const bob2 = r.data; ok('login with reset password');
+    r = await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'admin' }, admin.token);
+    r = await call('/admin/stats', 'GET', null, bob2.token);
+    assert.strictEqual(r.status, 200); ok('promoted user gets admin access');
+    await call(`/admin/users/${bob.user.id}`, 'PATCH', { role: 'user' }, admin.token);
+    r = await call('/admin/stats', 'GET', null, bob2.token);
+    assert.strictEqual(r.status, 403); ok('demoted user loses admin access');
+
+    // admin project views
+    r = await call('/admin/projects?q=website', 'GET', null, admin.token);
+    assert(r.data.projects.some((p) => p.id === pid)); ok('admin lists all projects');
+    r = await call(`/admin/projects/${pid}`, 'GET', null, admin.token);
+    assert.strictEqual(r.data.members.length, 2); ok('admin project details');
+
+    // REGRESSION: deleting a user must not break boards/tasks that still reference them
+    r = await call(`/projects/${pid}/tasks`, 'POST', { title: 'Bob created this' }, bob2.token);
+    const bobTask = r.data.task.id;
+    r = await call(`/tasks/${bobTask}/comments`, 'POST', { body: 'comment from bob' }, bob2.token);
+    assert.strictEqual(r.status, 201);
+    r = await call(`/admin/users/${bob.user.id}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin deletes user');
+    r = await call('/auth/login', 'POST', { email: 'bob@test.com', password: 'newpass9' });
+    assert.strictEqual(r.status, 401); ok('deleted user cannot login');
+    r = await call(`/projects/${pid}`, 'GET', null, alice.token);
+    assert.strictEqual(r.status, 200);
+    const orphan = r.data.tasks.find((t) => t.id === bobTask);
+    assert(orphan && orphan.creator_name === 'Deleted user'); ok('board still loads after creator was deleted');
+    r = await call(`/tasks/${bobTask}`, 'GET', null, alice.token);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.comments[0].user_name, 'Deleted user'); ok('task opens, comments by deleted user shown safely');
+    r = await call(`/tasks/${bobTask}`, 'PUT', { status: 'done' }, alice.token);
+    assert.strictEqual(r.status, 200); ok('task owned by deleted user can still be moved');
+    r = await call(`/tasks/${bobTask}/comments`, 'POST', { body: 'still works' }, alice.token);
+    assert.strictEqual(r.status, 201); ok('commenting on deleted-creator task works');
+    r = await call('/tasks/mine/list', 'GET', null, alice.token);
+    assert.strictEqual(r.status, 200); ok('my tasks fine after user deletion');
+    r = await call('/admin/stats', 'GET', null, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin stats fine after user deletion');
+    r = await call('/projects', 'GET', null, bob2.token);
+    assert.strictEqual(r.status, 401); ok('deleted user token rejected');
+
+    // member leave + owner delete + admin delete project
+    r = await call('/projects', 'POST', { name: 'Leave Test' }, alice.token); const pid3 = r.data.project.id;
+    r = await call('/auth/register', 'POST', { name: 'Carol', email: 'carol@test.com', password: 'secret3' }); const carol = r.data;
+    await call(`/projects/${pid3}/members`, 'POST', { email: 'carol@test.com' }, alice.token);
+    r = await call(`/projects/${pid3}/leave`, 'POST', null, alice.token);
+    assert.strictEqual(r.status, 400); ok('owner cannot leave own project');
+    r = await call(`/projects/${pid3}/leave`, 'POST', null, carol.token);
+    assert.strictEqual(r.status, 200); ok('member leaves project');
+    r = await call(`/projects/${pid3}`, 'GET', null, carol.token);
+    assert.strictEqual(r.status, 403); ok('left member loses access');
+    r = await call(`/admin/projects/${pid3}`, 'DELETE', null, admin.token);
+    assert.strictEqual(r.status, 200); ok('admin deletes project');
+    r = await call(`/projects/${pid3}`, 'GET', null, alice.token);
+    assert.strictEqual(r.status, 404); ok('deleted project is gone');
+    bobSock2.close();
+
     bobSock.close();
     console.log(`\nAll ${passed} MongoDB end-to-end checks passed.`);
     await mongoose.disconnect();

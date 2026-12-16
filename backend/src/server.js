@@ -28,6 +28,8 @@ async function start() {
   process.on('SIGTERM', shutdown);
 }
 
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
+
 if (require.main === module) {
   start().catch((err) => {
     console.error('Failed to start server:', err);

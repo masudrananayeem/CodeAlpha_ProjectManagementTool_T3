@@ -2,9 +2,11 @@ services:
   - type: web
     name: taskflow-backend
     runtime: node
+    plan: free
     rootDir: backend
     buildCommand: npm install
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
@@ -15,6 +17,6 @@ services:
       - key: CORS_ORIGIN
         sync: false
       - key: ADMIN_EMAIL
-        value: admin@taskflow.local
+        sync: false
       - key: ADMIN_PASSWORD
-        value: Admin@123
+        sync: false

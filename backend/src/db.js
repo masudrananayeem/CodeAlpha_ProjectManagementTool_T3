@@ -7,7 +7,13 @@ let connected = false;
 
 async function connectDB() {
   if (connected) return;
-  await mongoose.connect(config.MONGODB_URI);
+  try {
+    await mongoose.connect(config.MONGODB_URI, { serverSelectionTimeoutMS: 15000 });
+  } catch (err) {
+    throw new Error(
+      `MongoDB connect hoy nai (${err.message}). MONGODB_URI thik ache ar Atlas Network Access e 0.0.0.0/0 allow kora ache kina check koro.`
+    );
+  }
   connected = true;
   if (!config.isTest) {
     console.log('Connected to MongoDB');
@@ -31,7 +37,14 @@ async function seedAdmin() {
       is_active: true,
     });
     if (!config.isTest) {
-      console.log(`Default admin created: ${config.ADMIN_EMAIL} / ${config.ADMIN_PASSWORD}`);
+      if (config.isProd) {
+        console.log(`Admin account created: ${config.ADMIN_EMAIL}`);
+        if (config.ADMIN_PASSWORD_GENERATED) {
+          console.log(`ADMIN_PASSWORD was not set, generated one-time password: ${config.ADMIN_PASSWORD}  (login & change it)`);
+        }
+      } else {
+        console.log(`Default admin created: ${config.ADMIN_EMAIL} / ${config.ADMIN_PASSWORD}`);
+      }
     }
   }
 }

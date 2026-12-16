@@ -57,8 +57,8 @@ router.get(
     const comments = rawComments.map((c) => ({
       id: String(c._id),
       task_id: String(c.task_id),
-      user_id: String(c.user_id._id || c.user_id),
-      user_name: c.user_id && c.user_id.name ? c.user_id.name : 'Unknown',
+      user_id: c.user_id ? String(c.user_id._id || c.user_id) : null,
+      user_name: c.user_id && c.user_id.name ? c.user_id.name : 'Deleted user',
       body: c.body,
       created_at: c.created_at,
     }));
@@ -93,7 +93,7 @@ router.put(
     const oldStatus = old.status;
     const oldTitle = old.title;
     const oldPriority = old.priority;
-    const oldCreator = String(old.created_by);
+    const oldCreator = old.created_by ? String(old.created_by) : null;
 
     let assignee = oldAssignee;
     if (b.assignee_id !== undefined) {
@@ -268,7 +268,7 @@ router.post(
 
     const doc = await Comment.create({ task_id: id, project_id: pid, user_id: req.user.id, body });
     const comment = await getComment(doc._id);
-    const targets = [...new Set([String(task.created_by), task.assignee_id ? String(task.assignee_id) : null].filter((x) => x && x !== req.user.id))];
+    const targets = [...new Set([task.created_by ? String(task.created_by) : null, task.assignee_id ? String(task.assignee_id) : null].filter((x) => x && x !== req.user.id))];
     await Promise.all(targets.map((u) => rt.notify(u, `${req.user.name} commented on "${task.title}"`, pid, id)));
     rt.emitProject(pid, 'comment:created', { comment, taskId: id }, req.user.id);
     res.status(201).json({ comment });

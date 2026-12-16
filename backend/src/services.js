@@ -17,7 +17,7 @@ function serializeTask(t, commentCount = 0) {
   const subtasks = Array.isArray(t.subtasks) ? t.subtasks : [];
   return {
     id: String(t._id),
-    project_id: String(t.project_id._id || t.project_id),
+    project_id: String((t.project_id && t.project_id._id) || t.project_id),
     project_name: t.project_id && t.project_id.name ? t.project_id.name : undefined,
     project_color: t.project_id && t.project_id.color ? t.project_id.color : undefined,
     title: t.title,
@@ -28,8 +28,8 @@ function serializeTask(t, commentCount = 0) {
     tags: t.tags || '',
     assignee_id: t.assignee_id ? String(t.assignee_id._id || t.assignee_id) : null,
     assignee_name: t.assignee_id && t.assignee_id.name ? t.assignee_id.name : null,
-    created_by: String(t.created_by._id || t.created_by),
-    creator_name: t.created_by && t.created_by.name ? t.created_by.name : 'Unknown',
+    created_by: t.created_by ? String(t.created_by._id || t.created_by) : null,
+    creator_name: t.created_by && t.created_by.name ? t.created_by.name : 'Deleted user',
     position: t.position || 0,
     comment_count: commentCount,
     subtask_total: subtasks.length,
@@ -85,8 +85,8 @@ async function getComment(id) {
   return {
     id: String(c._id),
     task_id: String(c.task_id),
-    user_id: String(c.user_id._id || c.user_id),
-    user_name: c.user_id && c.user_id.name ? c.user_id.name : 'Unknown',
+    user_id: c.user_id ? String(c.user_id._id || c.user_id) : null,
+    user_name: c.user_id && c.user_id.name ? c.user_id.name : 'Deleted user',
     body: c.body,
     created_at: c.created_at,
   };

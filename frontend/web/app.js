@@ -113,7 +113,7 @@ function renderAuth(mode) {
         <div class="switch">${isLogin
           ? 'Don\'t have an account? <a href="#/register">Create one</a>'
           : 'Already have an account? <a href="#/login">Sign in</a>'}</div>
-        ${isLogin ? '<div class="demo-box"><b>Default Admin:</b> admin@taskflow.local / Admin@123</div>' : ''}
+        ${isLogin && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '<div class="demo-box"><b>Local dev admin:</b> admin@taskflow.local / Admin@123</div>' : ''}
       </div>
     </div>`;
   $('#authForm').onsubmit = async (e) => {

@@ -1,6 +1,6 @@
 {
   "name": "taskflow-backend",
-  "version": "4.0.0",
+  "version": "4.2.0",
   "description": "TaskFlow API - Express + MongoDB (Mongoose) + Socket.io",
   "main": "src/server.js",
   "scripts": {
