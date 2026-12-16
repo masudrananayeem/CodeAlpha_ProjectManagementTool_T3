@@ -1,0 +1,22 @@
+/* Auth Screen */
+.auth-page {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.16), transparent 40%),
+    radial-gradient(circle at 85% 85%, rgba(139, 92, 246, 0.14), transparent 45%),
+    var(--bg);
+}
+.auth-wrap {
+  width: 100%; max-width: 440px; background: var(--card); padding: 38px; border-radius: 20px;
+  box-shadow: var(--shadow-lg); border: 1px solid var(--border);
+}
+.auth-brand { display: flex; align-items: center; gap: 11px; font-size: 23px; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.02em; }
+.auth-wrap p.sub { margin: 0 0 22px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.auth-wrap .btn { width: 100%; margin-top: 22px; padding: 12px; font-size: 14.5px; }
+.switch { text-align: center; margin-top: 20px; font-size: 13.5px; color: var(--muted); }
+.switch a { font-weight: 600; }
+.error { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 18px; }
+.demo-box {
+  margin-top: 18px; padding: 11px 14px; border-radius: 10px; background: var(--bg-subtle);
+  font-size: 12.5px; color: var(--muted); border: 1px dashed var(--border); line-height: 1.5;
+}

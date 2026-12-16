@@ -4,10 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TaskFlow — Collaborative Project Management</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/navbar.css" />
+  <link rel="stylesheet" href="css/forms.css" />
+  <link rel="stylesheet" href="css/auth.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <link rel="stylesheet" href="css/board.css" />
+  <link rel="stylesheet" href="css/my-tasks.css" />
+  <link rel="stylesheet" href="css/modals.css" />
+  <link rel="stylesheet" href="css/toasts.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
 </head>
 <body>
   <header id="topbar" class="topbar hidden">
@@ -61,6 +71,22 @@
 
   <script src="config.js"></script>
   <script src="vendor/socket.io.min.js"></script>
-  <script src="app.js"></script>
+  <script src="js/core/state.js"></script>
+  <script src="js/core/theme.js"></script>
+  <script src="js/core/utils.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/core/modal.js"></script>
+  <script src="js/features/auth.js"></script>
+  <script src="js/features/socket.js"></script>
+  <script src="js/features/notifications.js"></script>
+  <script src="js/features/profile.js"></script>
+  <script src="js/features/topbar.js"></script>
+  <script src="js/pages/projects.js"></script>
+  <script src="js/pages/my-tasks.js"></script>
+  <script src="js/pages/board.js"></script>
+  <script src="js/modals/task-form.js"></script>
+  <script src="js/modals/task-detail.js"></script>
+  <script src="js/modals/members.js"></script>
+  <script src="js/router.js"></script>
 </body>
 </html>

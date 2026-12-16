@@ -1,0 +1,10 @@
+@media (max-width: 960px) {
+  .board-shell.with-activity { grid-template-columns: 1fr; }
+  .activity-panel { position: static; max-height: 320px; }
+}
+@media (max-width: 780px) {
+  .task-layout, .row2 { grid-template-columns: 1fr; }
+  .user-name { display: none; }
+  .board { grid-template-columns: repeat(4, 260px); }
+  .topbar { padding: 0 14px; }
+}

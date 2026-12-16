@@ -31,9 +31,18 @@ CodeAlpha_ProjectManagementTool/
 │   ├── tests/test.js        65 end-to-end checks (needs a MongoDB)
 │   └── .env.example
 ├── frontend/                → deploy to Vercel (root directory: frontend)
-│   ├── web/                 user app  (served at  /)
+│   ├── web/                 user app (served at /)
+│   │   ├── index.html, config.js, assets/, vendor/
+│   │   ├── css/             base, navbar, forms, auth, dashboard, board, my-tasks, modals, toasts, responsive
+│   │   └── js/              core/ (state, theme, utils, api, modal) · features/ (auth, socket, notifications,
+│   │                        profile, topbar) · pages/ (projects, my-tasks, board) · modals/ (task-form,
+│   │                        task-detail, members) · router.js
 │   ├── admin/               admin panel (served at /admin)
-│   └── vercel.json
+│   │   ├── index.html, config.js, assets/
+│   │   ├── css/             base, login, layout, cards, tables, modal, responsive
+│   │   └── js/              core/ (state, utils, api) · pages/ (login, shell, dashboard, users, projects) · main.js
+│   ├── vercel.json
+│   └── README.md            frontend structure notes
 ├── render.yaml              optional Render Blueprint
 └── README.md
 ```

@@ -1,0 +1,7 @@
+@media (max-width:860px) {
+  .layout { flex-direction:column; }
+  .side { width:100%; height:auto; position:static; flex-direction:row; flex-wrap:wrap; align-items:center; }
+  .side .spacer { display:none; }
+  .main { padding:18px 14px; }
+  .two { grid-template-columns:1fr; }
+}
