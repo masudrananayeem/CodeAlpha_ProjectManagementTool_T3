@@ -1,11 +1,64 @@
-const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const config = require('./config');
 
 fs.mkdirSync(path.dirname(config.DB_FILE), { recursive: true });
-const db = new Database(config.DB_FILE);
+
+const sanitizeArgs = (args) =>
+  args.map((a) => (a === undefined ? null : typeof a === 'boolean' ? (a ? 1 : 0) : a));
+
+function openDatabase(filePath) {
+  try {
+    // Built-in SQLite in Node.js 22.5+ / 24+ / 26+ (no Visual Studio or node-gyp required)
+    const { DatabaseSync } = require('node:sqlite');
+    const raw = new DatabaseSync(filePath);
+    return {
+      exec: (sql) => raw.exec(sql),
+      pragma: (p) => raw.exec(`PRAGMA ${p}`),
+      prepare: (sql) => {
+        const stmt = raw.prepare(sql);
+        return {
+          get: (...args) => {
+            const row = stmt.get(...sanitizeArgs(args));
+            return row ? { ...row } : undefined;
+          },
+          all: (...args) => stmt.all(...sanitizeArgs(args)).map((r) => ({ ...r })),
+          run: (...args) => {
+            const res = stmt.run(...sanitizeArgs(args));
+            return {
+              changes: Number(res.changes),
+              lastInsertRowid: Number(res.lastInsertRowid),
+            };
+          },
+        };
+      },
+      transaction: (fn) => (...args) => {
+        raw.exec('BEGIN');
+        try {
+          const result = fn(...args);
+          raw.exec('COMMIT');
+          return result;
+        } catch (err) {
+          try { raw.exec('ROLLBACK'); } catch (_) { /* ignore rollback error */ }
+          throw err;
+        }
+      },
+      close: () => raw.close(),
+    };
+  } catch (err) {
+    try {
+      const Database = require('better-sqlite3');
+      return new Database(filePath);
+    } catch (_) {
+      throw new Error(
+        'SQLite driver unavailable. Please use Node.js 22.5+ (built-in node:sqlite) or install better-sqlite3.'
+      );
+    }
+  }
+}
+
+const db = openDatabase(config.DB_FILE);
 
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');

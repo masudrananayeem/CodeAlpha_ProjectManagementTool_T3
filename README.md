@@ -38,7 +38,7 @@ CodeAlpha_ProjectManagementTool/
 
 ## Quick Start
 
-**Requirement:** Node.js 18+ (Node 20.12+ recommended).
+**Requirement:** Node.js 22.5+ (uses built-in `node:sqlite` — no C++ build tools or Visual Studio required).
 
 ```bash
 cd backend
