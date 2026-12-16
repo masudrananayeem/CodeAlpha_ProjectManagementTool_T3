@@ -1,8 +1,8 @@
 {
   "name": "codealpha-project-management-tool",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "TaskFlow - Trello/Asana style project management tool (CodeAlpha Task 3). Root helper scripts.",
+  "description": "TaskFlow - Cloud-ready Collaborative Project Management Tool (MongoDB + Render + Vercel)",
   "scripts": {
     "install:all": "npm --prefix backend install",
     "postinstall": "npm --prefix backend install",
@@ -11,7 +11,7 @@
     "test": "npm --prefix backend test"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=18.0.0"
   },
   "license": "MIT"
 }

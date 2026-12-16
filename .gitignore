@@ -1,6 +1,4 @@
 node_modules/
-backend/data/
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
 .env
+.DS_Store
+*.log
